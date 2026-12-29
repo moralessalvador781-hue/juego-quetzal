@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: juego-quetzal
+    runtime: static
+    buildCommand: ""
+    staticPublishPath: .
+    plan: free

@@ -539,8 +539,8 @@ function quetzal() {
     for(var i=0;i<N;i++){
         var u=i/(N-1); // 0 cuello, 1 cola
         var env=Math.pow(u,1.15);
-        var wave=Math.sin(t*3.2 - u*7.6) * (4.0 + 48.0*env)
-               + Math.sin(t*1.6 - u*3.4 + 1.25) * (1.5 + 11.0*u);
+        var wave=Math.sin(t*4.7 - u*7.8) * (4.0 + 50.0*env)
+               + Math.sin(t*2.35 - u*3.5 + 1.25) * (1.5 + 12.0*u);
         var tx=hx - i*L;
         var ty=hy + 8 - Math.sin(u*Math.PI)*18 + u*8 + wave;
         // Inercia: cada punto persigue su destino; la cola llega después,

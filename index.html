@@ -491,15 +491,15 @@ function quetzal() {
     // Diseño exacto Kukulkán de la foto, alargada, sin tapar pantalla.
     var hx=BX+6, hy=bird.y+2;
     var dt=Math.min(.033,Math.max(.001,t-lastSpineT||.016)); lastSpineT=t;
-    // Ondulación leve: casi nula en el cuello y máxima ~6 px en la cola,
-    // onda lenta viajando hacia atrás. Cuerpo grande, angosto y bien unido.
+    // Ondulación muy despacio: casi nula en el cuello y máxima ~4.5 px en
+    // la cola, onda muy lenta viajando hacia atrás. Cuerpo bien unido.
     if(!spine || spine.length!==40) initSpine(hx,hy);
     var N=spine.length, L=9.0;
     for(var i=0;i<N;i++){
         var u=i/(N-1); // 0 cuello, 1 cola
         spine[i].x = hx - i*L;
         spine[i].y = hy + 8 - Math.sin(u*Math.PI)*18 + u*8
-            + Math.sin(t*2.1 - u*4.2) * 6 * u*u;
+            + Math.sin(t*0.65 - u*3.0) * 4.5 * u*u;
         spinePrev[i].x = spine[i].x; spinePrev[i].y = spine[i].y;
     }
     g.save();

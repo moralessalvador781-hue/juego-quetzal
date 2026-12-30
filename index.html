@@ -511,7 +511,7 @@ function makeSnakeSprites() {
     jawPath(jw); jw.clip();
     jw.drawImage(headSprite, 0, 0);
 }
-var spine=null, spinePrev=null, lastSpineT=0, headTiltS=0;
+var spine=null, spinePrev=null, lastSpineT=0, headTiltS=0, headLookX=0, headLookY=0, grainNear=0;
 function initSpine(hx,hy){
     spine=[]; spinePrev=[];
     var N=40, L=9.0;
@@ -603,16 +603,48 @@ function quetzal() {
             }
             g.stroke();
         }
-        // Cabeza exacta al frente: inclinación suavizada según velocidad y cuello
+        // Cabeza exacta al frente siguiendo los granos: busca el grano
+        // cercano que viene, gira la mirada hacia él y se acerca un poco
+        // en esa dirección, suave y natural, sin tirones.
         var neckAng=Math.atan2(pts[0].y-pts[3].y, pts[0].x-pts[3].x);
-        var targetTilt=Math.max(-.2,Math.min(.24, bird.v/1400)) + neckAng*.18;
+        var headX=pts[0].x+34, headY=pts[0].y+2;
+        var bestGrain=null, bestScore=1e9;
+        for(var ti=0;ti<trunks.length;ti++){
+            var tp=trunks[ti];
+            for(var gi=0;gi<tp.grains.length;gi++){
+                var gr=tp.grains[gi];
+                if(gr.got) continue;
+                var gx=tp.x+gr.dx, gy=gr.y;
+                var gdx=gx-headX, gdy=gy-headY;
+                if(gdx<-24 || gdx>380) continue;
+                var gscore=gdx+Math.abs(gdy)*.65;
+                if(gscore<bestScore){bestScore=gscore;bestGrain={dx:gdx,dy:gdy};}
+            }
+        }
+        var lookTX=0, lookTY=0, grainTilt=null;
+        grainNear=0;
+        if(bestGrain){
+            var prox=Math.max(0,Math.min(1,1-bestGrain.dx/380));
+            grainNear=Math.max(0,Math.min(1,1-bestGrain.dx/110));
+            grainTilt=Math.max(-.42,Math.min(.42,
+                Math.atan2(bestGrain.dy,Math.max(70,bestGrain.dx))))
+                *(.55+.45*prox);
+            lookTX=Math.min(7,Math.max(0,bestGrain.dx*.025))*(.4+.6*prox);
+            lookTY=Math.max(-10,Math.min(10,bestGrain.dy*.07))*(.4+.6*prox);
+        }
+        var flyTilt=Math.max(-.2,Math.min(.24, bird.v/1400)) + neckAng*.18;
+        var targetTilt=grainTilt===null?flyTilt:
+            grainTilt*.78+flyTilt*.22+neckAng*.06;
         headTiltS += (targetTilt-headTiltS)*Math.min(1,dt*7);
+        headLookX += (lookTX-headLookX)*Math.min(1,dt*6);
+        headLookY += (lookTY-headLookY)*Math.min(1,dt*6);
         g.save();
-        g.translate(pts[0].x+14, pts[0].y+2);
+        g.translate(pts[0].x+14+headLookX, pts[0].y+2+headLookY);
         g.rotate(headTiltS);
         // Boca con movimiento natural: respira suave al volar, abre al
         // aletear y da una mordida (abre-cierra) al juntar granos/bolsa.
         var mouthTarget = .16 + .13 * Math.sin(t * 3.3) + mouthPulse * .5 +
+            grainNear * .38 +
             Math.sin(Math.min(1, mouthChomp) * Math.PI) * .95;
         mouthOpenS += (mouthTarget - mouthOpenS) * Math.min(1, dt * 15);
         var jawAng = -0.035 + mouthOpenS * 0.115;

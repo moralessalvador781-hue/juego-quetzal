@@ -2,6 +2,10 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<!-- version 3 sin pluma en la frente -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>El vuelo de la Serpiente Emplumada</title>
 <meta name="claude:search" content="Juego de un dedo en español: una serpiente emplumada vuela por la selva y junta 500 granos de café esquivando troncos. Se toca la pantalla para volar.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1779,10 +1783,13 @@ function makeSnakeSprites() {
     // Chava marcó en rojo la plumita vertical sobre la frente (arco que
     // sobresalía como asa): se quita del sprite, sin tocar ojo ni boca.
     // Como las skins usan este mismo sprite con filtro, tampoco la muestran.
+    // Recorte amplio v3: fuera TODAS las plumas paradas sobre la frente
+    // (la roja marcada, la verde y la roja grande), cráneo limpio.
     hsx.beginPath();
-    hsx.moveTo(126, 0); hsx.lineTo(174, 0); hsx.lineTo(172, 50);
-    hsx.lineTo(161, 65); hsx.lineTo(145, 60); hsx.lineTo(133, 36);
-    hsx.lineTo(127, 14); hsx.closePath();
+    hsx.moveTo(92, 0); hsx.lineTo(245, 0); hsx.lineTo(245, 44);
+    hsx.lineTo(205, 50); hsx.lineTo(175, 55); hsx.lineTo(150, 60);
+    hsx.lineTo(128, 63); hsx.lineTo(108, 52); hsx.lineTo(96, 28);
+    hsx.closePath();
     hsx.globalCompositeOperation = 'destination-out';
     hsx.fill();
     hsx.globalCompositeOperation = 'source-over';

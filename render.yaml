@@ -5,3 +5,7 @@ services:
     buildCommand: ""
     staticPublishPath: .
     plan: free
+    headers:
+      - path: /*
+        name: Cache-Control
+        value: no-cache, no-store, must-revalidate

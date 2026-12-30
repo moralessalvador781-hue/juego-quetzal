@@ -499,7 +499,7 @@ function quetzal() {
         var u=i/(N-1); // 0 cuello, 1 cola
         spine[i].x = hx - i*L;
         spine[i].y = hy + 8 - Math.sin(u*Math.PI)*18 + u*8
-            + Math.sin(t*0.65 - u*3.0) * 4.5 * u*u;
+            + Math.sin(t*0.35 - u*3.0) * 4.0 * u*u;
         spinePrev[i].x = spine[i].x; spinePrev[i].y = spine[i].y;
     }
     g.save();
@@ -550,19 +550,19 @@ function quetzal() {
             Math.sin(Math.min(1, mouthChomp) * Math.PI) * .95;
         mouthOpenS += (mouthTarget - mouthOpenS) * Math.min(1, dt * 15);
         var jawAng = -0.035 + mouthOpenS * 0.115;
-        g.drawImage(headTopSprite || headSprite, -46, -41, 104, 62);
+        g.drawImage(headTopSprite || headSprite, -37.2, -33.1, 84, 50);
         if (jawSprite) {
             // sombra interior de la boca que crece al abrir
             g.fillStyle = 'rgba(84,10,22,.94)';
             g.beginPath();
-            g.moveTo(15, 4); g.lineTo(56, 8);
-            g.lineTo(53, 12 + mouthOpenS * 5); g.lineTo(24, 11 + mouthOpenS * 2);
+            g.moveTo(12.1, 3.2); g.lineTo(45.2, 6.5);
+            g.lineTo(42.8, 9.7 + mouthOpenS * 4); g.lineTo(19.4, 8.9 + mouthOpenS * 1.6);
             g.closePath(); g.fill();
             // mandíbula exacta girando sobre la bisagra dorada (160,132)
             g.save();
-            g.translate(9.8, 5.1);
+            g.translate(7.9, 4.1);
             g.rotate(jawAng);
-            g.drawImage(jawSprite, -55.8, -46.1, 104, 62);
+            g.drawImage(jawSprite, -45.1, -37.2, 84, 50);
             g.restore();
         }
         g.restore();

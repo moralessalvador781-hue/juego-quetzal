@@ -532,19 +532,20 @@ function quetzal() {
     // nadando: el cuello casi no se mueve, el cuerpo gana amplitud y la
     // cola la sigue con retraso e inercia (suavizado temporal mayor hacia
     // atrás), sin el vaivén mecánico de un seno puro. Sigue claramente
-    // visible: ~7 px cuello, ~24 px mitad y ~44 px cola.
+    // visible: ~6 px cuello, ~32 px mitad y ~65 px cola (cola con más
+    // movimiento, pedido expreso).
     if(!spine || spine.length!==40) initSpine(hx,hy);
     var N=spine.length, L=9.0;
     for(var i=0;i<N;i++){
         var u=i/(N-1); // 0 cuello, 1 cola
-        var env=Math.pow(u,1.25);
-        var wave=Math.sin(t*2.85 - u*7.6) * (5.0 + 31.0*env)
-               + Math.sin(t*1.45 - u*3.4 + 1.25) * (2.0 + 6.5*u);
+        var env=Math.pow(u,1.15);
+        var wave=Math.sin(t*3.2 - u*7.6) * (4.0 + 48.0*env)
+               + Math.sin(t*1.6 - u*3.4 + 1.25) * (1.5 + 11.0*u);
         var tx=hx - i*L;
         var ty=hy + 8 - Math.sin(u*Math.PI)*18 + u*8 + wave;
         // Inercia: cada punto persigue su destino; la cola llega después,
         // como peso real, y el cuerpo absorbe los aleteos sin tirones.
-        var k=1-Math.exp(-dt*(16.0-9.5*u));
+        var k=1-Math.exp(-dt*(18.0-8.0*u));
         spine[i].x += (tx-spine[i].x)*Math.min(1,k*1.6);
         spine[i].y += (ty-spine[i].y)*k;
         spinePrev[i].x = spine[i].x; spinePrev[i].y = spine[i].y;

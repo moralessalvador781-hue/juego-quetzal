@@ -489,7 +489,7 @@ function initSpine(hx,hy){
 function quetzal() {
     // Movimiento NATURAL: columna vertebral con física (verlet + restricción
     // de distancia). La cabeza guía según el vuelo y el cuerpo la sigue con
-    // retraso, inercia y onda que viaja hacia la cola, como serpiente real.
+    // retraso e inercia, sin serpenteo lateral.
     // Diseño exacto Kukulkán de la foto, alargada, sin tapar pantalla.
     var hx=BX+6, hy=bird.y+2;
     var dt=Math.min(.033,Math.max(.001,t-lastSpineT||.016)); lastSpineT=t;
@@ -521,16 +521,13 @@ function quetzal() {
     ell(BX-70, bird.y+62, 110, 8, 'rgba(0,0,0,.25)');
     if (kukImg.complete && kukImg.naturalWidth) {
         if (!segSprites) makeSnakeSprites();
-        // onda serpenteante sutil sobre la física: dos armónicos no mecánicos,
-        // amplitud crece hacia la cola, la cabeza casi no se mueve de lado
+        // SIN serpenteo: ninguna onda lateral. El cuerpo alargado y unido
+        // solo sigue el vuelo natural de la cabeza por la física de la
+        // columna (retraso e inercia), sin ondular de lado a lado.
         var pts=[];
         for(var m=0;m<N;m++){
             var u2=m/(N-1);
-            var a2=spine[Math.max(0,m-1)], b2=spine[Math.min(N-1,m+1)];
-            var tx=b2.x-a2.x, ty=b2.y-a2.y, tl=Math.sqrt(tx*tx+ty*ty)||1;
-            var amp=Math.pow(u2,1.5)*5.5; // serpenteo sutil, sin exagerar
-            var off=Math.sin(t*3.4 - u2*6.8)*amp + Math.sin(t*2.1 - u2*3.9+1.7)*amp*.3;
-            pts.push({x:spine[m].x + (-ty/tl)*off, y:spine[m].y + (tx/tl)*off, u:u2});
+            pts.push({x:spine[m].x, y:spine[m].y, u:u2});
         }
         // Cuerpo BIEN UNIDO, sin separaciones: primero una silueta continua
         // (trazo grueso redondeado siguiendo toda la columna, también hasta

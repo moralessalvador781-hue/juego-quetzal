@@ -487,43 +487,27 @@ function initSpine(hx,hy){
     }
 }
 function quetzal() {
-    // Movimiento NATURAL: columna vertebral con física (verlet + restricción
-    // de distancia). La cabeza guía según el vuelo y el cuerpo la sigue con
-    // retraso e inercia, sin serpenteo lateral.
+    // Cuerpo fijo y unido: sin serpenteo y sin movimiento de la cola.
     // Diseño exacto Kukulkán de la foto, alargada, sin tapar pantalla.
     var hx=BX+6, hy=bird.y+2;
     var dt=Math.min(.033,Math.max(.001,t-lastSpineT||.016)); lastSpineT=t;
-    if(!spine || Math.abs(spine[0].y-hy)>160) initSpine(hx,hy);
+    // SIN serpenteo y SIN movimiento de la cola: el cuerpo grande, angosto
+    // y bien unido es una forma fija que sigue a la cabeza tal cual, sin
+    // onda lateral, sin inercia y sin que la cola se mueva por su cuenta.
+    if(!spine || spine.length!==40) initSpine(hx,hy);
     var N=spine.length, L=9.0;
-    // cabeza: sigue el vuelo con suavizado (sin brincos)
-    spine[0].x += (hx-spine[0].x)*Math.min(1,dt*22);
-    spine[0].y += (hy-spine[0].y)*Math.min(1,dt*22);
-    // integración verlet con amortiguación: inercia natural
-    for(var i=1;i<N;i++){
-        var q=spine[i], pr=spinePrev[i];
-        var vx=(q.x-pr.x)*.86, vy=(q.y-pr.y)*.86;
-        pr.x=q.x; pr.y=q.y;
-        q.x+=vx - dt*16;              // arrastre suave: el cuerpo queda atrás sin exagerar
-        q.y+=vy + dt*dt*150;          // peso leve: la cola cuelga natural, sin caer de más
-    }
-    // restricción de distancia (2 pasadas, ligero para iPhone)
-    for(var k=0;k<2;k++){
-        spine[0].x=hx; spine[0].y=hy;
-        for(var j=1;j<N;j++){
-            var a=spine[j-1], b=spine[j];
-            var dx=b.x-a.x, dy=b.y-a.y;
-            var d=Math.sqrt(dx*dx+dy*dy)||.001;
-            var f=(d-L)/d;
-            b.x-=dx*f; b.y-=dy*f;
-        }
+    for(var i=0;i<N;i++){
+        var u=i/(N-1); // 0 cuello, 1 cola
+        spine[i].x = hx - i*L;
+        spine[i].y = hy + 8 - Math.sin(u*Math.PI)*18 + u*8;
+        spinePrev[i].x = spine[i].x; spinePrev[i].y = spine[i].y;
     }
     g.save();
     ell(BX-85, bird.y+66, 135, 7, 'rgba(0,0,0,.25)');
     if (kukImg.complete && kukImg.naturalWidth) {
         if (!segSprites) makeSnakeSprites();
-        // SIN serpenteo: ninguna onda lateral. El cuerpo alargado y unido
-        // solo sigue el vuelo natural de la cabeza por la física de la
-        // columna (retraso e inercia), sin ondular de lado a lado.
+        // SIN serpenteo y SIN movimiento de la cola: ninguna onda lateral
+        // ni inercia; el cuerpo grande y angosto sigue fijo a la cabeza.
         var pts=[];
         for(var m=0;m<N;m++){
             var u2=m/(N-1);
@@ -567,19 +551,19 @@ function quetzal() {
             Math.sin(Math.min(1, mouthChomp) * Math.PI) * .95;
         mouthOpenS += (mouthTarget - mouthOpenS) * Math.min(1, dt * 15);
         var jawAng = -0.035 + mouthOpenS * 0.115;
-        g.drawImage(headTopSprite || headSprite, -65, -58, 148, 88);
+        g.drawImage(headTopSprite || headSprite, -46, -41, 104, 62);
         if (jawSprite) {
             // sombra interior de la boca que crece al abrir
             g.fillStyle = 'rgba(84,10,22,.94)';
             g.beginPath();
-            g.moveTo(22, 5); g.lineTo(79, 11);
-            g.lineTo(76, 17 + mouthOpenS * 7); g.lineTo(34, 15 + mouthOpenS * 3);
+            g.moveTo(15, 4); g.lineTo(56, 8);
+            g.lineTo(53, 12 + mouthOpenS * 5); g.lineTo(24, 11 + mouthOpenS * 2);
             g.closePath(); g.fill();
             // mandíbula exacta girando sobre la bisagra dorada (160,132)
             g.save();
-            g.translate(13.9, 7.3);
+            g.translate(9.8, 5.1);
             g.rotate(jawAng);
-            g.drawImage(jawSprite, -78.9, -65.3, 148, 88);
+            g.drawImage(jawSprite, -55.8, -46.1, 104, 62);
             g.restore();
         }
         g.restore();

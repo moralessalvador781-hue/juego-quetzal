@@ -132,9 +132,10 @@ function addTrunk(x) {
     trunks.push(tr);
 }
 function updateSeek(dt) {
-    // Busca el grano cercano que viene: la cabeza gira y se acerca hacia
-    // él con suavidad (headLookX/Y), el cuerpo la sigue curvándose en
-    // quetzal(), y la boca (mouthWX/WY) es donde se recoge el grano.
+    // Busca el grano cercano que viene: la serpiente va hacia él. Su
+    // vuelo se orienta con suavidad al grano, la cabeza gira y se acerca
+    // (headLookX/Y), el cuerpo la sigue curvándose en quetzal(), y solo
+    // lo recoge cuando la boca (mouthWX/WY) llega hasta el grano.
     var mx = BX + 72 + headLookX, my = bird.y + 14 + headLookY;
     var best = null, bs = 1e9;
     for (var i = 0; i < trunks.length; i++) {
@@ -156,6 +157,12 @@ function updateSeek(dt) {
         tx = Math.min(8, Math.max(0, best.dx * .03)) * (.35 + .65 * prox);
         ty = Math.max(-20, Math.min(20, best.dy * .18)) * (.35 + .65 * prox);
         grainNear = Math.max(0, Math.min(1, 1 - Math.hypot(best.dx, best.dy) / 95));
+        // La serpiente se desplaza hacia el grano (el grano no se mueve
+        // hacia ella): su velocidad vertical se orienta poco a poco a la
+        // altura del grano, más firme conforme se acerca, sin quitar el
+        // control del toque.
+        var desiredVy = Math.max(-260, Math.min(260, best.dy * 3));
+        bird.v += (desiredVy - bird.v) * Math.min(1, dt * (10 + 14 * prox));
     }
     headLookX += (tx - headLookX) * Math.min(1, dt * 6);
     headLookY += (ty - headLookY) * Math.min(1, dt * 7);
@@ -224,16 +231,10 @@ function update(dt) {
             die();
         for (var _a = 0, _b = p.grains; _a < _b.length; _a++) {
             var q = _b[_a];
-            var qx = p.x + q.dx + (q.px || 0), qy = q.y + (q.py || 0);
+            // El grano se queda en su sitio: solo se recoge cuando la
+            // serpiente llega hasta él y la boca lo alcanza.
+            var qx = p.x + q.dx, qy = q.y;
             var md = Math.hypot(qx - mouthWX, qy - mouthWY);
-            if (!q.got && md < 56) {
-                // El grano cercano es recogido con la boca: vuela hacia ella.
-                var pullK = Math.min(1, dt * 10);
-                q.px = (q.px || 0) + (mouthWX - (p.x + q.dx) - (q.px || 0)) * pullK;
-                q.py = (q.py || 0) + (mouthWY - q.y - (q.py || 0)) * pullK;
-                qx = p.x + q.dx + q.px; qy = q.y + q.py;
-                md = Math.hypot(qx - mouthWX, qy - mouthWY);
-            }
             if (!q.got && md < 21) {
                 q.got = true;
                 burst(mouthWX, mouthWY);
@@ -841,7 +842,7 @@ function draw() {
     g.clip();
     background();
     trunks.forEach(function (p) { if (p.x > W + 90) return; trunk(p); p.grains.forEach(function (q) { if (!q.got)
-        bean(p.x + q.dx + (q.px || 0), q.y + (q.py || 0)); }); if (p.bag && !p.bag.got) { ell(p.x + p.bag.dx, p.bag.y, 39, 39, 'rgba(255,205,80,.28)'); drawBag(p.x + p.bag.dx, p.bag.y + Math.sin(t * 5) * 4, 48, p.bag.gold, 1); } });
+        bean(p.x + q.dx, q.y); }); if (p.bag && !p.bag.got) { ell(p.x + p.bag.dx, p.bag.y, 39, 39, 'rgba(255,205,80,.28)'); drawBag(p.x + p.bag.dx, p.bag.y + Math.sin(t * 5) * 4, 48, p.bag.gold, 1); } });
     if (!groundSprite) {
         var gc = document.createElement('canvas'); gc.width = 680; gc.height = 150;
         var gm = g; g = gc.getContext('2d'); g.scale(2, 2);

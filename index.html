@@ -39,8 +39,182 @@ function save() { try {
 }
 catch (e) { } }
 var paused = false, st, bird, trunks, score, beans, bags = 0, bagPop = 0, t = 0, scroll = 0, deadAt = 0, pops = [], trunkN = 0, mouthPulse = 0, mouthChomp = 0, mouthOpenS = 0, nightMix = 0, nightTarget = 0, seekDy = 0, seekProx = 0, mouthWX = 0, mouthWY = 0;
-function reset() { st = 'inicio'; bird = { y: H * .45, v: 0 }; trunks = []; score = 0; beans = 0; bags = 0; bagPop = 0; nightMix = 0; nightTarget = 0; seekDy = 0; seekProx = 0; trunkN = 0; passed = 0; pops = []; best = 0; trail = []; }
+function reset() { st = 'inicio'; bird = { y: H * .45, v: 0 }; trunks = []; score = 0; beans = 0; bags = 0; bagPop = 0; nightMix = (typeof tienda !== 'undefined' && tienda.escenario === 'noche') ? 1 : 0; nightTarget = nightMix; seekDy = 0; seekProx = 0; trunkN = 0; passed = 0; pops = []; best = 0; trail = []; }
 reset();
+// ===== Tienda de mejoras (precios fijados por Chava, sin descuentos) =====
+// $49 MXN desbloquea TODOS los niveles nuevos; $19 MXN por skin.
+// El dueño (Chava) tiene todo gratis en su dispositivo.
+var LINK_NIVELES = 'https://buy.stripe.com/fZufZgelvf9tanVa5U9k408';
+var LINK_SKIN = 'https://buy.stripe.com/14AbJ00uFbXhgMjce29k409';
+var tienda = { niveles: false, skins: {}, escenario: 'selva', skin: 'quetzal', dueno: false };
+try {
+    var guardado = JSON.parse(localStorage.getItem('quetzal-tienda') || '{}');
+    for (var tk in guardado) tienda[tk] = guardado[tk];
+} catch (e) { }
+function guardarTienda() { try { localStorage.setItem('quetzal-tienda', JSON.stringify(tienda)); } catch (e) { } }
+var ESCENARIOS = {
+    selva:  { nombre: 'Selva Maya', vel: 0,  hueco: 0,   sep: 0 },
+    cenote: { nombre: 'Cenote',     vel: 12, hueco: -8,  sep: -6 },
+    noche:  { nombre: 'Noche Cerrada', vel: 20, hueco: -12, sep: -12 },
+    volcan: { nombre: 'Volcán al Amanecer', vel: 28, hueco: -16, sep: -16 }
+};
+var SKINS = {
+    quetzal:   { nombre: 'Quetzal',   filtro: 'none', cuerpo: '#1b8a72', sombra: '#0d4f42' },
+    jaguar:    { nombre: 'Jaguar',    filtro: 'sepia(.85) hue-rotate(-18deg) saturate(1.7) brightness(1.05)', cuerpo: '#b5771e', sombra: '#6e430c' },
+    oro:       { nombre: 'Oro',       filtro: 'sepia(1) hue-rotate(2deg) saturate(2.4) brightness(1.18)', cuerpo: '#c9931a', sombra: '#7a5608' },
+    obsidiana: { nombre: 'Obsidiana', filtro: 'grayscale(.92) brightness(.62) contrast(1.25)', cuerpo: '#2b2f36', sombra: '#101216' }
+};
+(function () {
+    var q = new URLSearchParams(location.search), cambio = false;
+    if (q.get('dueno') === '1') { tienda.dueno = true; tienda.niveles = true;
+        tienda.skins = { jaguar: true, oro: true, obsidiana: true }; cambio = true; }
+    var comp = q.get('comprado');
+    if (comp === 'niveles') { tienda.niveles = true; cambio = true; }
+    if (comp && comp.indexOf('skin-') === 0) { tienda.skins[comp.slice(5)] = true; tienda.skin = comp.slice(5); cambio = true; }
+    if (comp === 'skin') { var pend = null;
+        try { pend = localStorage.getItem('quetzal-skin-pendiente'); } catch (e) { }
+        if (pend) { tienda.skins[pend] = true; tienda.skin = pend; cambio = true; } }
+    var escQ = q.get('escenario'), skinQ = q.get('skin');
+    if (escQ && ESCENARIOS[escQ] && (tienda.niveles || escQ === 'selva')) { tienda.escenario = escQ; cambio = true; }
+    if (skinQ && SKINS[skinQ] && (tienda.skins[skinQ] || skinQ === 'quetzal')) { tienda.skin = skinQ; cambio = true; }
+    if (cambio) { guardarTienda();
+        try { history.replaceState(null, '', location.pathname); } catch (e) { } }
+})();
+function escActual() { return ESCENARIOS[tienda.escenario] || ESCENARIOS.selva; }
+function skinActual() { return SKINS[tienda.skin] || SKINS.quetzal; }
+var toastEl = null, toastTimer = 0;
+function toast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg; toastEl.style.opacity = '1';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.style.opacity = '0'; }, 2600);
+}
+var bagTaps = 0, bagTapAt = 0;
+function toqueBolsaDueno(x, y) {
+    // Acceso discreto del dueño: tocar la bolsa del marcador 5 veces.
+    var enBolsa = (st === 'juego' && Math.hypot(x - 40, y - 58) < 46) ||
+                  (st === 'inicio' && Math.hypot(x - 58, y - (H - 108)) < 46);
+    if (!enBolsa) return false;
+    var ahora = performance.now();
+    bagTaps = (ahora - bagTapAt < 3000) ? bagTaps + 1 : 1;
+    bagTapAt = ahora;
+    if (bagTaps >= 5 && !tienda.dueno) {
+        tienda.dueno = true; tienda.niveles = true;
+        tienda.skins = { jaguar: true, oro: true, obsidiana: true };
+        guardarTienda(); refrescarTienda();
+        toast('Modo dueño: todo desbloqueado');
+    }
+    return true;
+}
+var panelTienda = null;
+function filaTienda(titulo, desc, boton, accion, activo) {
+    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,217,138,.18)">' +
+        '<div style="text-align:left"><div style="font-weight:700;color:#fff3d6">' + titulo + '</div>' +
+        '<div style="font-size:13px;color:#e8cf9e">' + desc + '</div></div>' +
+        '<button data-accion="' + accion + '" style="flex:none;border:2px solid #e8a93a;border-radius:12px;padding:9px 13px;font:700 15px Georgia,serif;cursor:pointer;' +
+        (activo ? 'background:#1b8a72;color:#fff' : 'background:#3a2410;color:#ffd98a') + '">' + boton + '</button></div>';
+}
+function refrescarTienda() {
+    if (!panelTienda) return;
+    var html = '<div style="font:700 26px Georgia,serif;color:#ffcf5c;text-align:center">Mejoras</div>';
+    html += '<div style="text-align:center;color:#e8cf9e;font-size:14px;margin:4px 0 8px">Niveles nuevos y skins de la serpiente</div>';
+    html += '<div style="font:700 17px Georgia,serif;color:#3fe0a0;margin-top:8px">Niveles nuevos · $49 por todos</div>';
+    ['cenote', 'noche', 'volcan'].forEach(function (id) {
+        var e = ESCENARIOS[id];
+        if (!tienda.niveles)
+            html += filaTienda(e.nombre, 'Bloqueado · se desbloquea con el paquete de $49', '🔒 $49', 'comprar-niveles', false);
+        else
+            html += filaTienda(e.nombre, tienda.escenario === id ? 'Jugando en este nivel' : 'Desbloqueado',
+                tienda.escenario === id ? 'Activo' : 'Jugar', 'esc-' + id, tienda.escenario === id);
+    });
+    if (tienda.niveles)
+        html += filaTienda('Selva Maya', tienda.escenario === 'selva' ? 'Jugando en este nivel' : 'Nivel original',
+            tienda.escenario === 'selva' ? 'Activo' : 'Jugar', 'esc-selva', tienda.escenario === 'selva');
+    html += '<div style="font:700 17px Georgia,serif;color:#3fe0a0;margin-top:14px">Skins · $19 cada una</div>';
+    ['jaguar', 'oro', 'obsidiana'].forEach(function (id) {
+        var sk = SKINS[id];
+        if (!tienda.skins[id])
+            html += filaTienda('Skin ' + sk.nombre, 'Cambia el aspecto de la serpiente', '$19', 'comprar-skin-' + id, false);
+        else
+            html += filaTienda('Skin ' + sk.nombre, tienda.skin === id ? 'Puesta ahora' : 'Desbloqueada',
+                tienda.skin === id ? 'Puesta' : 'Poner', 'skin-' + id, tienda.skin === id);
+    });
+    html += filaTienda('Skin Quetzal', tienda.skin === 'quetzal' ? 'Puesta ahora' : 'La original',
+        tienda.skin === 'quetzal' ? 'Puesta' : 'Poner', 'skin-quetzal', tienda.skin === 'quetzal');
+    html += '<button data-accion="cerrar" style="width:100%;margin-top:16px;border:2px solid #e8a93a;border-radius:12px;padding:12px;font:700 17px Georgia,serif;background:#e8a93a;color:#2a1a0c;cursor:pointer">Cerrar</button>';
+    panelTienda.querySelector('[data-cuerpo]').innerHTML = html;
+}
+function abrirTienda() {
+    if (st === 'juego') paused = true;
+    refrescarTienda();
+    panelTienda.style.display = 'flex';
+}
+function cerrarTienda() { panelTienda.style.display = 'none'; }
+(function montarTienda() {
+    var btn = document.createElement('button');
+    btn.textContent = '🛒 Mejoras';
+    btn.setAttribute('aria-label', 'Abrir tienda de mejoras');
+    btn.style.cssText = 'position:fixed;right:12px;bottom:86px;z-index:20;border:2px solid #e8a93a;border-radius:999px;padding:10px 16px;font:700 16px Georgia,serif;background:rgba(42,26,12,.92);color:#ffd98a;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45)';
+    btn.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    btn.addEventListener('click', function (e) { e.stopPropagation(); abrirTienda(); });
+    document.body.appendChild(btn);
+    panelTienda = document.createElement('div');
+    panelTienda.style.cssText = 'position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(10,6,3,.72);padding:16px;box-sizing:border-box';
+    panelTienda.innerHTML = '<div data-cuerpo style="width:min(400px,100%);max-height:88vh;overflow:auto;background:#1d1208;border:3px solid #e8a93a;border-radius:18px;padding:18px;box-sizing:border-box;font-family:Georgia,serif"></div>';
+    panelTienda.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    panelTienda.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var b = e.target.closest ? e.target.closest('[data-accion]') : null;
+        if (!b) { if (e.target === panelTienda) cerrarTienda(); return; }
+        var a = b.getAttribute('data-accion');
+        if (a === 'cerrar') cerrarTienda();
+        else if (a === 'comprar-niveles') window.open(LINK_NIVELES, '_blank');
+        else if (a.indexOf('comprar-skin-') === 0) {
+            try { localStorage.setItem('quetzal-skin-pendiente', a.slice(13)); } catch (err) { }
+            window.open(LINK_SKIN, '_blank');
+        }
+        else if (a.indexOf('esc-') === 0) {
+            tienda.escenario = a.slice(4); guardarTienda(); refrescarTienda();
+            if (tienda.escenario === 'noche') { nightTarget = 1; }
+            toast('Nivel: ' + escActual().nombre);
+        }
+        else if (a.indexOf('skin-') === 0) {
+            tienda.skin = a.slice(5); guardarTienda(); refrescarTienda();
+            toast('Skin ' + skinActual().nombre + ' puesta');
+        }
+    });
+    document.body.appendChild(panelTienda);
+    toastEl = document.createElement('div');
+    toastEl.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:40;background:rgba(42,26,12,.94);border:2px solid #e8a93a;color:#fff3d6;border-radius:999px;padding:9px 18px;font:700 15px Georgia,serif;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap';
+    document.body.appendChild(toastEl);
+    if (tienda.dueno) setTimeout(function () { toast('Modo dueño: todo desbloqueado'); }, 600);
+})();
+function escenarioOverlay() {
+    var id = tienda.escenario;
+    if (id === 'cenote') {
+        g.fillStyle = 'rgba(8,90,100,.20)'; g.fillRect(0, 0, W, H);
+        for (var i = 0; i < 4; i++) {
+            var x = W * (.25 + i * .18) + Math.sin(t * .7 + i) * 10;
+            g.fillStyle = 'rgba(140,240,225,.10)';
+            g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 34, 0); g.lineTo(x + 86, H - 60); g.lineTo(x + 6, H - 60); g.closePath(); g.fill();
+        }
+        ell(W / 2, H - 52, W * .52, 26, 'rgba(30,190,200,.35)');
+        ell(W / 2, H - 56, W * .4, 17, 'rgba(150,245,235,.30)');
+    } else if (id === 'noche') {
+        g.fillStyle = 'rgba(2,6,30,.30)'; g.fillRect(0, 0, W, H);
+    } else if (id === 'volcan') {
+        var vg = g.createLinearGradient(0, 0, 0, H);
+        vg.addColorStop(0, 'rgba(90,20,10,.16)'); vg.addColorStop(.7, 'rgba(200,70,15,.14)');
+        vg.addColorStop(1, 'rgba(255,110,20,.34)');
+        g.fillStyle = vg; g.fillRect(0, 0, W, H);
+        for (var j = 0; j < 14; j++) {
+            var ex = (j * 67 + (scroll * .8) % 67) % W, ey = H - 70 - ((j * 53 + t * 36) % 190);
+            ell(ex, ey, 2.4, 2.4, 'rgba(255,' + (140 + j * 6) + ',60,.75)');
+        }
+        ell(W / 2, H - 46, W * .55, 22, 'rgba(255,90,20,.38)');
+    }
+}
+
 var ac;
 function beep(f, d, type, to) {
     try {
@@ -88,7 +262,14 @@ function flap() {
 // Física Flappy clásica: cada toque/pulsación da UN impulso de salto
 // hacia arriba; sin tocar, la serpiente cae por gravedad. Dejar
 // presionado NO acelera ni sube continuo.
-var press = function (e) { e.preventDefault(); flap(); };
+var press = function (e) { e.preventDefault();
+    if (panelTienda && panelTienda.style.display === 'flex') return;
+    var r = cv.getBoundingClientRect();
+    var esc = Math.min(r.width / W, r.height / H);
+    var lx = ((e.clientX || 0) - r.left - (r.width - W * esc) / 2) / esc;
+    var ly = ((e.clientY || 0) - r.top - (r.height - H * esc) / 2) / esc;
+    if (toqueBolsaDueno(lx, ly)) return;
+    flap(); };
 var release = function (e) { if (e) e.preventDefault(); };
 if (window.PointerEvent) {
     cv.addEventListener('pointerdown', press);
@@ -124,9 +305,9 @@ var BX = 170, R = 17, TW = 78;
 // 210, 280, 350, 420, 490): mundo un poco más rápido, hueco un poco
 // más cerrado y troncos un poco más seguidos, sin volverlo imposible.
 var nivel = function () { return 1 + Math.min(7, Math.floor((beans || 0) / 70)); };
-var speed = function () { return 185 + Math.min(passed, 30) * 3 + (nivel() - 1) * 14; };
-var gap = function () { return Math.max(150, 215 - Math.min(passed, 30) * 1.8 - (nivel() - 1) * 7); };
-var trunkSpacing = function () { return Math.max(205, 260 - (nivel() - 1) * 9); };
+var speed = function () { return 185 + Math.min(passed, 30) * 3 + (nivel() - 1) * 14 + escActual().vel; };
+var gap = function () { return Math.max(142, 215 - Math.min(passed, 30) * 1.8 - (nivel() - 1) * 7 + escActual().hueco); };
+var trunkSpacing = function () { return Math.max(196, 260 - (nivel() - 1) * 9 + escActual().sep); };
 function addTrunk(x) {
     var h = gap(), y = 110 + Math.random() * (H - h - 260);
     trunkN++;
@@ -1568,52 +1749,49 @@ function makeSnakeSprites() {
         x.fillStyle = fadeY; x.fillRect(0, 0, 144, 112);
         segSprites.push(c);
     }
-    // Cabeza exacta con plumas rojas/verdes/azules, recorte sin deformar.
+    // Cabeza integrada en una sola pieza con el cuerpo: recorte ceñido
+    // al cráneo (sin la melena que colgaba ni el tramo enrollado), con el
+    // plumaje recogido hacia atrás siguiendo el vuelo. La máscara corta
+    // en diagonal las plumas bajas para que el cuello de escamas empalme
+    // sin escalón ni sombra de corte.
     headSprite = document.createElement('canvas');
-    headSprite.width = 300; headSprite.height = 218;
-    // Recorte más alto: incluye la garganta dorada y las plumas bajas
-    // completas, para que la cabeza no termine en un corte recto.
+    headSprite.width = 245; headSprite.height = 160;
     var hsx = headSprite.getContext('2d');
-    hsx.drawImage(kukImg, 46, 0, 300, 218, 0, 0, 300, 218);
-    // Fuera el tramo de cuerpo enrollado que asomaba bajo la cabeza con
-    // corte recto: el cuello animado es el que conecta, no ese tramo.
-    hsx.globalCompositeOperation = 'destination-out';
+    hsx.drawImage(kukImg, 110, 15, 245, 160, 0, 0, 245, 160);
+    hsx.globalCompositeOperation = 'destination-in';
     hsx.beginPath();
-    hsx.moveTo(188, 184); hsx.lineTo(300, 176); hsx.lineTo(300, 218); hsx.lineTo(188, 218);
+    hsx.moveTo(0, 18); hsx.lineTo(70, 0); hsx.lineTo(245, 0);
+    hsx.lineTo(245, 160); hsx.lineTo(175, 160); hsx.lineTo(120, 148);
+    hsx.lineTo(62, 112); hsx.lineTo(18, 78); hsx.lineTo(0, 58);
     hsx.closePath(); hsx.fill();
+    // Bordes trasero e inferior difuminados: se funden con el cuello.
+    var fadeBack = hsx.createLinearGradient(0, 0, 70, 0);
+    fadeBack.addColorStop(0, 'rgba(0,0,0,.55)');
+    fadeBack.addColorStop(1, 'rgba(0,0,0,1)');
+    hsx.fillStyle = fadeBack; hsx.fillRect(0, 0, 245, 160);
+    var fadeLow = hsx.createLinearGradient(0, 118, 0, 160);
+    fadeLow.addColorStop(0, 'rgba(0,0,0,1)');
+    fadeLow.addColorStop(1, 'rgba(0,0,0,.35)');
+    hsx.fillStyle = fadeLow; hsx.fillRect(0, 0, 245, 160);
     hsx.globalCompositeOperation = 'source-over';
-    // Boca viva sin redibujar: la mandíbula inferior exacta (dientes, lengua
-    // y barbilla de la misma imagen) se separa una sola vez y gira sobre la
-    // bisagra dorada; el resto de la cabeza queda intacto. Pre-renderizado
-    // para que no se trabe en iPhone.
-    var jawPoly = [[172,124],[198,128],[224,136],[252,146],[300,150],[300,178],[238,178],[205,166],[182,146]];
+    // Boca viva: la mandíbula inferior exacta gira sobre la bisagra dorada.
+    var jawPoly = [[108,109],[128,113],[152,121],[180,131],[245,135],[245,160],[175,160],[140,148],[118,130]];
     function jawPath(x) {
         x.beginPath();
         jawPoly.forEach(function (pt, i) { if (i) x.lineTo(pt[0], pt[1]); else x.moveTo(pt[0], pt[1]); });
         x.closePath();
     }
     headTopSprite = document.createElement('canvas');
-    headTopSprite.width = 300; headTopSprite.height = 218;
+    headTopSprite.width = 245; headTopSprite.height = 160;
     var ht = headTopSprite.getContext('2d');
     ht.drawImage(headSprite, 0, 0);
     ht.globalCompositeOperation = 'destination-out';
     jawPath(ht); ht.fill();
     jawSprite = document.createElement('canvas');
-    jawSprite.width = 300; jawSprite.height = 218;
+    jawSprite.width = 245; jawSprite.height = 160;
     var jw = jawSprite.getContext('2d');
     jawPath(jw); jw.clip();
     jw.drawImage(headSprite, 0, 0);
-    // Borde inferior del plumaje difuminado: se funde con el cuello
-    // animado y cabeza+cuerpo se leen como una sola pieza, sin corte.
-    [ht, jw].forEach(function (cx2) {
-        cx2.globalCompositeOperation = 'destination-in';
-        var fade = cx2.createLinearGradient(0, 0, 0, 218);
-        fade.addColorStop(0, 'rgba(0,0,0,1)');
-        fade.addColorStop(.835, 'rgba(0,0,0,1)');
-        fade.addColorStop(1, 'rgba(0,0,0,.18)');
-        cx2.fillStyle = fade; cx2.fillRect(0, 0, 300, 218);
-        cx2.globalCompositeOperation = 'source-over';
-    });
 }
 var spine=null, spinePrev=null, lastSpineT=0, headTiltS=0, headLookX=0, headLookY=0, grainNear=0;
 function initSpine(hx,hy){
@@ -1655,6 +1833,7 @@ function quetzal() {
         spinePrev[i].x = spine[i].x; spinePrev[i].y = spine[i].y;
     }
     g.save();
+    try { g.filter = skinActual().filtro; } catch (e) { }
     ell(BX-85, bird.y+58, 125, 5.5, 'rgba(0,0,0,.22)');
     if (kukImg.complete && kukImg.naturalWidth) {
         if (!segSprites) makeSnakeSprites();
@@ -1673,7 +1852,7 @@ function quetzal() {
             for(var n2=N-2;n2>=-1;n2--){
                 var pA=pts[Math.max(0,n2)], pB=n2<0?{x:pts[0].x+34,y:pts[0].y+5}:pts[n2+1];
                 var thB=6.5 + 19*Math.pow(1-pA.u,.55);
-                g.strokeStyle=pass?'#1b8a72':'#0d4f42';
+                g.strokeStyle=pass?skinActual().cuerpo:skinActual().sombra;
                 g.lineWidth=thB*(pass?.84:1.0);
                 g.beginPath(); g.moveTo(pA.x,pA.y); g.lineTo(pB.x,pB.y); g.stroke();
             }
@@ -1721,9 +1900,9 @@ function quetzal() {
         // mirada), con grosor creciente y collar de plumas en la base.
         // Así nunca se ve separada, flotando ni con hueco al ondular,
         // saltar, caer o abrir la boca.
-        var headCX=pts[0].x+14+headLookX, headCY=pts[0].y+2+headLookY;
-        var anchX=headCX + Math.cos(headTiltS)*(-4) - Math.sin(headTiltS)*12;
-        var anchY=headCY + Math.sin(headTiltS)*(-4) + Math.cos(headTiltS)*12;
+        var headCX=pts[0].x+10+headLookX, headCY=pts[0].y+2+headLookY;
+        var anchX=headCX + Math.cos(headTiltS)*(-16) - Math.sin(headTiltS)*7;
+        var anchY=headCY + Math.sin(headTiltS)*(-16) + Math.cos(headTiltS)*7;
         var neckPts=[];
         for(var np=7;np>=0;np--) neckPts.push({x:pts[np].x,y:pts[np].y});
         neckPts.push({x:(pts[0].x+anchX)/2, y:(pts[0].y+anchY)/2+3});
@@ -1732,8 +1911,8 @@ function quetzal() {
         for(var npass=0;npass<2;npass++){
             for(var ns=0;ns<neckPts.length-1;ns++){
                 var nu=ns/(neckPts.length-2);
-                var nth=(25.5 + 9*nu*nu)*(npass?.88:1.0);
-                g.strokeStyle=npass?'#1b8a72':'#0d4f42';
+                var nth=(25.5 + 4.5*nu*nu)*(npass?.88:1.0);
+                g.strokeStyle=npass?skinActual().cuerpo:skinActual().sombra;
                 g.lineWidth=nth;
                 g.beginPath(); g.moveTo(neckPts[ns].x,neckPts[ns].y);
                 g.lineTo(neckPts[ns+1].x,neckPts[ns+1].y); g.stroke();
@@ -1742,11 +1921,24 @@ function quetzal() {
         for(var ns2=0;ns2<neckPts.length-1;ns2++){
             var na=neckPts[ns2], nb=neckPts[ns2+1];
             var nang=Math.atan2(nb.y-na.y, nb.x-na.x);
-            var nth2=25.5 + 9*Math.pow(ns2/(neckPts.length-2),2);
+            var nth2=25.5 + 4.5*Math.pow(ns2/(neckPts.length-2),2);
             g.save();
             g.translate((na.x+nb.x)/2,(na.y+nb.y)/2);
             g.rotate(nang);
             g.drawImage(segSprites[(ns2*5+2)%12], -26, -nth2*.56, 52, nth2*1.12);
+            g.restore();
+        }
+        // Costura de escamas del cuello DETRÁS de la cabeza: funde el
+        // plumaje con el cuerpo sin tapar ojo ni boca.
+        for(var ns3=neckPts.length-4;ns3<neckPts.length-1;ns3++){
+            var sa=neckPts[ns3], sb=neckPts[ns3+1];
+            var sang=Math.atan2(sb.y-sa.y, sb.x-sa.x);
+            var sth=26 + (ns3-(neckPts.length-4))*1.6;
+            g.save();
+            g.globalAlpha=.92;
+            g.translate((sa.x+sb.x)/2,(sa.y+sb.y)/2+4);
+            g.rotate(sang);
+            g.drawImage(segSprites[(ns3*5+2)%12], -26, -sth*.56, 52, sth*1.12);
             g.restore();
         }
         g.save();
@@ -1759,35 +1951,22 @@ function quetzal() {
             Math.sin(Math.min(1, mouthChomp) * Math.PI) * .95;
         mouthOpenS += (mouthTarget - mouthOpenS) * Math.min(1, dt * 15);
         var jawAng = -0.035 + mouthOpenS * 0.115;
-        g.drawImage(headTopSprite || headSprite, -48, -42.8, 109, 79.2);
+        g.drawImage(headTopSprite || headSprite, -56, -38, 102, 67);
         if (jawSprite) {
             // sombra interior de la boca que crece al abrir
             g.fillStyle = 'rgba(84,10,22,.94)';
             g.beginPath();
-            g.moveTo(15.6, 4.1); g.lineTo(58.2, 8.4);
-            g.lineTo(55.1, 12.5 + mouthOpenS * 5.2); g.lineTo(25, 11.4 + mouthOpenS * 2);
+            g.moveTo(6, 8); g.lineTo(34, 10.5);
+            g.lineTo(32, 14 + mouthOpenS * 4); g.lineTo(13, 13.5 + mouthOpenS * 1.4);
             g.closePath(); g.fill();
             // mandíbula exacta girando sobre la bisagra dorada (160,132)
             g.save();
-            g.translate(10.2, 5.3);
+            g.translate(-5.2, 9);
             g.rotate(jawAng);
-            g.drawImage(jawSprite, -58.3, -48.1, 109, 79.2);
+            g.drawImage(jawSprite, -50.8, -47, 102, 67);
             g.restore();
         }
         g.restore();
-        // Costura final: escamas del cuello sobre el borde inferior del
-        // plumaje, para que cabeza y cuerpo sean una sola pieza.
-        for(var ns3=neckPts.length-4;ns3<neckPts.length-1;ns3++){
-            var sa=neckPts[ns3], sb=neckPts[ns3+1];
-            var sang=Math.atan2(sb.y-sa.y, sb.x-sa.x);
-            var sth=28 + (ns3-(neckPts.length-4))*3;
-            g.save();
-            g.globalAlpha=.92;
-            g.translate((sa.x+sb.x)/2,(sa.y+sb.y)/2+4);
-            g.rotate(sang);
-            g.drawImage(segSprites[(ns3*5+2)%12], -26, -sth*.56, 52, sth*1.12);
-            g.restore();
-        }
     }
     g.restore();
 }
@@ -1837,6 +2016,7 @@ function draw() {
     foregroundMaya();
     drawFauna();
     if (nightMix > 0) { g.fillStyle = 'rgba(5,10,35,' + (.15 * nightMix) + ')'; g.fillRect(0, 0, W, H); }
+    escenarioOverlay();
     quetzal();
     sparks.forEach(function (p) { return ell(p.x, p.y, 3.5 * p.a * 2, 3.5 * p.a * 2, p.c); });
     pops.forEach(function (p) { return text(p.s, p.y, 22, '#ffd36a', 700, p.x + 30); });

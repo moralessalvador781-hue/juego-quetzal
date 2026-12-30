@@ -438,39 +438,81 @@ function makeSnakeSprites() {
     headSprite.width = 300; headSprite.height = 178;
     headSprite.getContext('2d').drawImage(kukImg, 46, 0, 300, 178, 0, 0, 300, 178);
 }
+var spine=null, spinePrev=null, lastSpineT=0, headTiltS=0;
+function initSpine(hx,hy){
+    spine=[]; spinePrev=[];
+    var N=36, L=8.0;
+    for(var i=0;i<N;i++){
+        var u=i/(N-1); // 0 cuello, 1 cola
+        var x=hx - i*L;
+        var y=hy + 14 - Math.sin(u*Math.PI)*52 + u*18;
+        spine.push({x:x,y:y}); spinePrev.push({x:x,y:y});
+    }
+}
 function quetzal() {
-    // Como la foto de Café Quetzal: cuerpo ALARGADO turquesa en curva alta,
-    // cabeza con plumas abajo al frente, serpenteando suave sin tapar pantalla.
-    var bob = Math.sin(t * 6.5) * 2;
+    // Movimiento NATURAL: columna vertebral con física (verlet + restricción
+    // de distancia). La cabeza guía según el vuelo y el cuerpo la sigue con
+    // retraso, inercia y onda que viaja hacia la cola, como serpiente real.
+    // Diseño exacto Kukulkán de la foto, alargada, sin tapar pantalla.
+    var hx=BX+6, hy=bird.y+2;
+    var dt=Math.min(.033,Math.max(.001,t-lastSpineT||.016)); lastSpineT=t;
+    if(!spine || Math.abs(spine[0].y-hy)>160) initSpine(hx,hy);
+    var N=spine.length, L=8.0;
+    // cabeza: sigue el vuelo con suavizado (sin brincos)
+    spine[0].x += (hx-spine[0].x)*Math.min(1,dt*22);
+    spine[0].y += (hy-spine[0].y)*Math.min(1,dt*22);
+    // integración verlet con amortiguación: inercia natural
+    for(var i=1;i<N;i++){
+        var q=spine[i], pr=spinePrev[i];
+        var vx=(q.x-pr.x)*.86, vy=(q.y-pr.y)*.86;
+        pr.x=q.x; pr.y=q.y;
+        q.x+=vx - dt*26;              // arrastre del aire: el cuerpo queda atrás
+        q.y+=vy + dt*dt*260;          // peso leve: la cola cuelga natural
+    }
+    // restricción de distancia (2 pasadas, ligero para iPhone)
+    for(var k=0;k<2;k++){
+        spine[0].x=hx; spine[0].y=hy;
+        for(var j=1;j<N;j++){
+            var a=spine[j-1], b=spine[j];
+            var dx=b.x-a.x, dy=b.y-a.y;
+            var d=Math.sqrt(dx*dx+dy*dy)||.001;
+            var f=(d-L)/d;
+            b.x-=dx*f; b.y-=dy*f;
+        }
+    }
     g.save();
-    g.translate(BX, bird.y + bob);
-    ell(-40, 58, 105, 8, 'rgba(0,0,0,.25)');
+    ell(BX-70, bird.y+62, 110, 8, 'rgba(0,0,0,.25)');
     if (kukImg.complete && kukImg.naturalWidth) {
         if (!segSprites) makeSnakeSprites();
-        var segs = 30, pts = [];
-        for (var i = 0; i < segs; i++) {
-            var u = i / (segs - 1); // 0 cola, 1 cuello
-            var px = -208 + 198 * u;
-            // arco alto como en la foto + onda viajera serpenteante
-            var py = 20 - Math.sin(u * Math.PI) * 48
-                   + Math.sin(t * 7.5 - u * 7.5) * (3 + 8 * (1 - u));
-            pts.push({ x: px, y: py, u: u });
+        // onda serpenteante sutil sobre la física: dos armónicos no mecánicos,
+        // amplitud crece hacia la cola, la cabeza casi no se mueve de lado
+        var pts=[];
+        for(var m=0;m<N;m++){
+            var u2=m/(N-1);
+            var a2=spine[Math.max(0,m-1)], b2=spine[Math.min(N-1,m+1)];
+            var tx=b2.x-a2.x, ty=b2.y-a2.y, tl=Math.sqrt(tx*tx+ty*ty)||1;
+            var amp=Math.pow(u2,1.35)*11;
+            var off=Math.sin(t*5.2 - u2*9.5)*amp + Math.sin(t*3.1 - u2*5.3+1.7)*amp*.45;
+            pts.push({x:spine[m].x + (-ty/tl)*off, y:spine[m].y + (tx/tl)*off, u:u2});
         }
-        for (var j = 0; j < segs; j++) {
-            var a = pts[Math.max(0, j - 1)], b = pts[Math.min(segs - 1, j + 1)], q = pts[j];
-            var ang = Math.atan2(b.y - a.y, b.x - a.x);
-            var th = 14 + 34 * Math.pow(q.u, .6); // cola fina, cuello grueso
+        // dibujar de cola a cabeza, segmentos traslapados, grosor suave
+        for(var n=N-1;n>=0;n--){
+            var aa=pts[Math.max(0,n-1)], bb=pts[Math.min(N-1,n+1)], qq=pts[n];
+            var ang=Math.atan2(bb.y-aa.y, bb.x-aa.x);
+            var th=13 + 36*Math.pow(1-qq.u,.55);
             g.save();
-            g.translate(q.x, q.y);
+            g.translate(qq.x, qq.y);
             g.rotate(ang);
-            g.drawImage(segSprites[j % 10], -15, -th / 2, 30, th);
+            g.drawImage(segSprites[n%10], -16, -th/2, 32, th);
             g.restore();
         }
-        // Cabeza al frente, inclinada según el vuelo, plumas detrás.
-        var tilt = Math.max(-.16, Math.min(.24, bird.v / 1500)) + Math.sin(t * 7.5 - 7.5) * .03;
+        // Cabeza exacta al frente: inclinación suavizada según velocidad y cuello
+        var neckAng=Math.atan2(pts[0].y-pts[3].y, pts[0].x-pts[3].x);
+        var targetTilt=Math.max(-.28,Math.min(.34, bird.v/1150)) + neckAng*.35;
+        headTiltS += (targetTilt-headTiltS)*Math.min(1,dt*7);
         g.save();
-        g.translate(18, 2 + Math.sin(t * 7.5 - 7.5) * 3);
-        g.rotate(tilt);
+        g.translate(pts[0].x+14, pts[0].y+2);
+        g.rotate(headTiltS);
         g.drawImage(headSprite, -58, -52, 132, 78);
         g.restore();
     }

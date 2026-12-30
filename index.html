@@ -38,7 +38,7 @@ function save() { try {
     /* record en memoria */
 }
 catch (e) { } }
-var paused = false, st, bird, trunks, score, beans, bags = 0, bagPop = 0, t = 0, scroll = 0, deadAt = 0, pops = [], trunkN = 0, mouthPulse = 0, mouthChomp = 0, mouthOpenS = 0;
+var paused = false, st, bird, trunks, score, beans, bags = 0, bagPop = 0, t = 0, scroll = 0, deadAt = 0, pops = [], trunkN = 0, mouthPulse = 0, mouthChomp = 0, mouthOpenS = 0, held = false, boost = 1;
 function reset() { st = 'inicio'; bird = { y: H * .45, v: 0 }; trunks = []; score = 0; beans = 0; bags = 0; bagPop = 0; trunkN = 0; passed = 0; pops = []; best = 0; trail = []; }
 reset();
 var ac;
@@ -85,21 +85,34 @@ function flap() {
     mouthPulse = 1; // abre la boca al aletear
     beep(380, .09, 'triangle', 620);
 }
-var press = function (e) { e.preventDefault(); flap(); };
-if (window.PointerEvent)
+// Tocar aletea; dejar el dedo presionado acelera hacia adelante y
+// soltar vuelve suave a la velocidad normal.
+var press = function (e) { e.preventDefault(); held = true; flap(); };
+var release = function (e) { if (e) e.preventDefault(); held = false; };
+if (window.PointerEvent) {
     cv.addEventListener('pointerdown', press);
+    addEventListener('pointerup', release);
+    addEventListener('pointercancel', release);
+    cv.addEventListener('pointerleave', release);
+}
 else {
     cv.addEventListener('touchstart', press);
+    cv.addEventListener('touchend', release);
+    cv.addEventListener('touchcancel', release);
     cv.addEventListener('mousedown', press);
+    addEventListener('mouseup', release);
 }
 addEventListener('keydown', function (e) { if ([32, 38, 13, 87].indexOf(e.keyCode) >= 0) {
     e.preventDefault();
+    held = true;
     if (!e.repeat)
         flap();
 } });
+addEventListener('keyup', function (e) { if ([32, 38, 13, 87].indexOf(e.keyCode) >= 0)
+    held = false; });
 cv.addEventListener('contextmenu', function (e) { return e.preventDefault(); });
 addEventListener('orientationchange', function () { return setTimeout(resize, 200); });
-var pause = function () { if (st === 'juego')
+var pause = function () { held = false; if (st === 'juego')
     paused = true; };
 addEventListener('blur', pause);
 document.addEventListener('visibilitychange', function () { if (document.hidden)
@@ -108,7 +121,7 @@ var padDown = false;
 function pad() { var d = Array.prototype.slice.call((navigator.getGamepads && navigator.getGamepads()) || []).some(function (p) { return p && [0, 1, 2, 3, 12].some(function (i) { var _a; return (_a = p.buttons[i]) === null || _a === void 0 ? void 0 : _a.pressed; }); }); if (d && !padDown)
     flap(); padDown = d; }
 var BX = 170, R = 17, TW = 78;
-var speed = function () { return 185 + Math.min(passed, 30) * 3; };
+var speed = function () { return (185 + Math.min(passed, 30) * 3) * boost; };
 var gap = function () { return 215 - Math.min(passed, 30) * 1.8; };
 function addTrunk(x) {
     var h = gap(), y = 110 + Math.random() * (H - h - 260);
@@ -131,6 +144,9 @@ function update(dt) {
     if (paused)
         return;
     t += dt;
+    // Aceleración suave al mantener presionado (x1.9), normal al soltar.
+    var boostTarget = (held || padDown) && st === 'juego' && !paused ? 1.9 : 1;
+    boost += (boostTarget - boost) * Math.min(1, dt * 6);
     if (bagPop > 0) bagPop = Math.max(0, bagPop - dt);
     mouthPulse = Math.max(0, mouthPulse - dt * 2.1);
     mouthChomp = Math.max(0, mouthChomp - dt * 2.8);
@@ -491,16 +507,18 @@ function quetzal() {
     // Diseño exacto Kukulkán de la foto, alargada, sin tapar pantalla.
     var hx=BX+6, hy=bird.y+2;
     var dt=Math.min(.033,Math.max(.001,t-lastSpineT||.016)); lastSpineT=t;
-    // Cuerpo Y cola se mueven: ondulación visible pero despacio en todo
-    // el cuerpo (~5 px en el cuello, ~10 px a mitad, ~15 px en la cola),
-    // ciclo lento de ~5 s viajando hacia atrás. Bien unido, sin separaciones.
+    // Serpenteo EN VERTICAL: la onda desplaza solo la altura (y) de cada
+    // punto, nunca de lado a lado (x fijo). Visible pero despacio en
+    // cuerpo y cola (~7 px en el cuello, ~14 px a mitad, ~20 px en la
+    // cola), ciclo lento de ~5.7 s viajando hacia atrás. Bien unido,
+    // sin separaciones.
     if(!spine || spine.length!==40) initSpine(hx,hy);
     var N=spine.length, L=9.0;
     for(var i=0;i<N;i++){
         var u=i/(N-1); // 0 cuello, 1 cola
         spine[i].x = hx - i*L;
         spine[i].y = hy + 8 - Math.sin(u*Math.PI)*18 + u*8
-            + Math.sin(t*1.25 - u*3.4) * (5.0 + 10.0*u);
+            + Math.sin(t*1.1 - u*4.2) * (7.0 + 13.0*u); // onda vertical
         spinePrev[i].x = spine[i].x; spinePrev[i].y = spine[i].y;
     }
     g.save();
@@ -634,9 +652,10 @@ function draw() {
         text('SERPIENTE', 208, 50, '#ffcf5c');
         text('EMPLUMADA', 258, 44, '#3fe0a0');
         text('Toca para aletear', H * .66, 26, '#fff3d6');
+        text('Deja presionado para avanzar rápido', H * .66 + 72, 17, '#ffd98a', 400);
         text('Junta ' + META + ' granos para despertar al Dios', H * .66 + 36, 18, '#ffd98a', 400);
         if (record)
-            text('Récord: ' + record, H * .66 + 74, 20, '#fff3d6');
+            text('Récord: ' + record, H * .66 + 98, 20, '#fff3d6');
     }
     if (st === 'fin') {
         g.fillStyle = 'rgba(18,12,7,.78)';

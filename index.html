@@ -36,8 +36,8 @@ function save() { try {
     /* record en memoria */
 }
 catch (e) { } }
-var paused = false, st, bird, trunks, score, beans, t = 0, scroll = 0, deadAt = 0, pops = [];
-function reset() { st = 'inicio'; bird = { y: H * .45, v: 0 }; trunks = []; score = 0; beans = 0; passed = 0; pops = []; best = 0; trail = []; }
+var paused = false, st, bird, trunks, score, beans, bags = 0, bagPop = 0, t = 0, scroll = 0, deadAt = 0, pops = [];
+function reset() { st = 'inicio'; bird = { y: H * .45, v: 0 }; trunks = []; score = 0; beans = 0; bags = 0; bagPop = 0; passed = 0; pops = []; best = 0; trail = []; }
 reset();
 var ac;
 function beep(f, d, type, to) {
@@ -124,6 +124,7 @@ function update(dt) {
     if (paused)
         return;
     t += dt;
+    if (bagPop > 0) bagPop = Math.max(0, bagPop - dt);
     sparks.forEach(function (p) { p.a -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 200 * dt; });
     sparks = sparks.filter(function (p) { return p.a > 0; });
     if (st !== 'fin' && st !== 'gano')
@@ -171,6 +172,14 @@ function update(dt) {
                 score = beans;
                 best = Math.min(META, best + 1);
                 beep(880, .1, 'sine', 1320);
+                if (beans > 0 && beans % 50 === 0) {
+                    bags = beans / 50;
+                    bagPop = 2.8;
+                    burst(W / 2, 300); burst(W / 2 - 70, 340); burst(W / 2 + 70, 340);
+                    beep(660, .16, 'triangle', 990);
+                    setTimeout(function(){beep(880,.16,'triangle',1320)},140);
+                    setTimeout(function(){beep(1174,.24,'triangle',1760)},280);
+                }
                 if (best >= META) {
                     record = META;
                     st = 'gano';
@@ -476,6 +485,69 @@ function quetzal() {
     }
     g.restore();
 }
+
+function drawBag(x, y, w, gold, alpha) {
+    var h = w * 1.42;
+    g.save(); g.translate(x, y); g.globalAlpha = alpha == null ? 1 : alpha;
+    // sombra
+    ell(0, h * .52, w * .46, w * .09, 'rgba(0,0,0,.35)');
+    // cuerpo de la bolsa (negra o dorada, como el producto original)
+    var body = g.createLinearGradient(-w/2, 0, w/2, 0);
+    if (gold) { body.addColorStop(0,'#8a5a08'); body.addColorStop(.35,'#f2c14e'); body.addColorStop(.62,'#ffe9a8'); body.addColorStop(1,'#9a6a10'); }
+    else { body.addColorStop(0,'#050505'); body.addColorStop(.35,'#2b2b2b'); body.addColorStop(.62,'#4a4a4a'); body.addColorStop(1,'#0a0a0a'); }
+    g.fillStyle = body;
+    g.beginPath();
+    g.moveTo(-w*.42, -h/2); g.lineTo(w*.42, -h/2); g.lineTo(w*.5, h/2); g.lineTo(-w*.5, h/2); g.closePath(); g.fill();
+    g.strokeStyle = gold ? '#6d4505' : '#c9a227'; g.lineWidth = Math.max(1, w*.018); g.stroke();
+    // sello superior plegado
+    var seal = g.createLinearGradient(0,-h/2,0,-h*.34);
+    if (gold) { seal.addColorStop(0,'#c9962e'); seal.addColorStop(1,'#7a5208'); } else { seal.addColorStop(0,'#333'); seal.addColorStop(1,'#111'); }
+    g.fillStyle = seal; g.fillRect(-w*.42, -h/2, w*.84, h*.15);
+    g.strokeStyle = gold ? 'rgba(90,55,5,.7)' : 'rgba(201,162,39,.8)'; g.lineWidth = Math.max(1,w*.012);
+    for (var i=-3;i<=3;i++){ g.beginPath(); g.moveTo(i*w*.11,-h/2); g.lineTo(i*w*.11,-h*.35); g.stroke(); }
+    // brillo lateral
+    g.fillStyle='rgba(255,255,255,.20)'; g.fillRect(-w*.34,-h*.34,w*.10,h*.80);
+    // textos de la bolsa
+    var ink = gold ? '#3a2403' : '#e8c766';
+    g.textAlign='center';
+    g.fillStyle=ink; g.font='700 '+Math.max(6,w*.085)+'px Georgia,serif';
+    g.fillText('ALTURA · CHIAPAS',0,-h*.24);
+    g.font='700 '+Math.max(8,w*.16)+'px Georgia,serif';
+    g.fillText('CAFÉ',0,-h*.10);
+    g.fillText('QUETZAL',0,h*.035);
+    // emblema: serpiente/dragón estilizado en círculo
+    g.strokeStyle = gold ? '#a31621' : '#c9a227'; g.lineWidth=Math.max(1.5,w*.03);
+    g.beginPath(); g.arc(0,h*.20,w*.20,0,7); g.stroke();
+    g.strokeStyle = gold ? '#c0272d' : '#e8c766'; g.lineWidth=Math.max(2,w*.045); g.lineCap='round';
+    g.beginPath();
+    g.moveTo(-w*.13,h*.27);
+    g.bezierCurveTo(-w*.16,h*.13, w*.10,h*.30, w*.08,h*.17);
+    g.bezierCurveTo(w*.06,h*.08, -w*.05,h*.10, w*.02,h*.16);
+    g.stroke();
+    ell(w*.10,h*.15,w*.045,w*.045, gold ? '#c0272d' : '#e8c766');
+    g.fillStyle=ink; g.font='700 '+Math.max(5,w*.07)+'px Georgia,serif';
+    g.fillText('EL DESPERTAR DE UN DIOS',0,h*.40);
+    g.restore();
+}
+function bagCelebration() {
+    if (bagPop <= 0) return;
+    var age = 2.8 - bagPop;
+    var a = bagPop < .45 ? bagPop / .45 : 1;
+    var bounce = age < .55 ? (0.4 + 0.75 * Math.sin(age / .55 * Math.PI * .72)) : 1 + Math.sin(t * 7) * .035;
+    g.save(); g.globalAlpha = a;
+    // rayos dorados girando detrás de la bolsa
+    g.translate(W/2, 300); g.rotate(t * .7);
+    for (var i=0;i<12;i++){ g.rotate(Math.PI/6); g.fillStyle='rgba(255,205,80,.20)';
+        g.beginPath(); g.moveTo(0,0); g.lineTo(150,-16); g.lineTo(150,16); g.closePath(); g.fill(); }
+    g.restore();
+    ell(W/2,300,118*bounce,118*bounce,'rgba(255,205,80,'+(.20*a)+')');
+    drawBag(W/2, 300 + Math.sin(t*6)*6, 118*bounce, bags % 2 === 0, a);
+    g.save(); g.globalAlpha=a;
+    text('¡' + (bags*50) + ' granos!', 158, 40, '#ffcf5c');
+    text('¡Una bolsa de Café Quetzal!', 452, 27, '#fff3d6');
+    text('Bolsas juntadas: ' + bags, 484, 20, '#ffd98a', 400);
+    g.restore();
+}
 function text(s, y, size, color, font, x) {
     g.font = "".concat(font || 700, " ").concat(size, "px Georgia,serif");
     g.textAlign = 'center';
@@ -509,7 +581,12 @@ function draw() {
     if (st === 'juego') {
         text(best, 90, 62, '#fff3d6');
         text('de ' + META + ' granos', 118, 18, '#ffd98a', 400);
+        // bolsas ganadas (una cada 50 granos), arriba a la izquierda
+        drawBag(34, 52, 34, bags % 2 === 0 && bags > 0, bags > 0 ? 1 : .45);
+        text('× ' + bags, 60, 24, '#fff3d6', 700, 78);
+        text('cada 50', 84, 13, '#ffd98a', 400, 52);
     }
+    bagCelebration();
     if (paused) {
         text('Pausa', H * .4, 54, '#ffcf5c');
         text('Toca para seguir', H * .4 + 50, 24, '#fff3d6');
@@ -540,7 +617,8 @@ function draw() {
         text('¡El Dios', 250, 48, '#ffcf5c');
         text('ha despertado!', 305, 42, '#ffcf5c');
         text('500 granos', 380, 34, '#3fe0a0');
-        text('Café Quetzal', 440, 28, '#fff3d6');
+        drawBag(W/2, 475, 74, true, 1);
+        text('Café Quetzal · ' + bags + ' bolsas', 440, 28, '#fff3d6');
         text('Toca para empezar de nuevo', 540, 20, '#fff3d6');
     }
     var vg=g.createRadialGradient(W/2,H*.45,H*.25,W/2,H*.5,H*.85);vg.addColorStop(0,'rgba(255,190,90,0)');vg.addColorStop(1,'rgba(10,5,2,.42)');g.fillStyle=vg;g.fillRect(0,0,W,H);

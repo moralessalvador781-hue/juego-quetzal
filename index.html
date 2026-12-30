@@ -487,27 +487,26 @@ function initSpine(hx,hy){
     }
 }
 function quetzal() {
-    // Cuerpo fijo y unido: sin serpenteo y sin movimiento de la cola.
+    // Cuerpo unido que se ondule un poco, sutil.
     // Diseño exacto Kukulkán de la foto, alargada, sin tapar pantalla.
     var hx=BX+6, hy=bird.y+2;
     var dt=Math.min(.033,Math.max(.001,t-lastSpineT||.016)); lastSpineT=t;
-    // SIN serpenteo y SIN movimiento de la cola: el cuerpo grande, angosto
-    // y bien unido es una forma fija que sigue a la cabeza tal cual, sin
-    // onda lateral, sin inercia y sin que la cola se mueva por su cuenta.
+    // Ondulación leve: casi nula en el cuello y máxima ~6 px en la cola,
+    // onda lenta viajando hacia atrás. Cuerpo grande, angosto y bien unido.
     if(!spine || spine.length!==40) initSpine(hx,hy);
     var N=spine.length, L=9.0;
     for(var i=0;i<N;i++){
         var u=i/(N-1); // 0 cuello, 1 cola
         spine[i].x = hx - i*L;
-        spine[i].y = hy + 8 - Math.sin(u*Math.PI)*18 + u*8;
+        spine[i].y = hy + 8 - Math.sin(u*Math.PI)*18 + u*8
+            + Math.sin(t*2.1 - u*4.2) * 6 * u*u;
         spinePrev[i].x = spine[i].x; spinePrev[i].y = spine[i].y;
     }
     g.save();
     ell(BX-85, bird.y+66, 135, 7, 'rgba(0,0,0,.25)');
     if (kukImg.complete && kukImg.naturalWidth) {
         if (!segSprites) makeSnakeSprites();
-        // SIN serpenteo y SIN movimiento de la cola: ninguna onda lateral
-        // ni inercia; el cuerpo grande y angosto sigue fijo a la cabeza.
+        // Ondulación sutil ya aplicada en la columna; cuerpo grande y angosto.
         var pts=[];
         for(var m=0;m<N;m++){
             var u2=m/(N-1);

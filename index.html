@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<!-- version 3 sin pluma en la frente -->
+<!-- version 4 salto limpio: sin barra roja en la boca ni sombra flotante -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -1853,7 +1853,7 @@ function quetzal() {
     }
     g.save();
     try { g.filter = skinActual().filtro; } catch (e) { }
-    ell(BX-85, bird.y+58, 125, 5.5, 'rgba(0,0,0,.22)');
+    // Sin sombra flotante: se veía como una barra oscura bajo el cuerpo.
     if (kukImg.complete && kukImg.naturalWidth) {
         if (!segSprites) makeSnakeSprites();
         // Ondulación sutil ya aplicada en la columna; cuerpo más delgado y angosto (25.5 px cuello, 6.5 px cola).
@@ -1869,7 +1869,7 @@ function quetzal() {
         g.lineCap='round'; g.lineJoin='round';
         for(var pass=0;pass<2;pass++){
             for(var n2=N-2;n2>=-1;n2--){
-                var pA=pts[Math.max(0,n2)], pB=n2<0?{x:pts[0].x+34,y:pts[0].y+5}:pts[n2+1];
+                var pA=pts[Math.max(0,n2)], pB=n2<0?{x:pts[0].x+8,y:pts[0].y+4}:pts[n2+1];
                 var thB=6.5 + 19*Math.pow(1-pA.u,.55);
                 g.strokeStyle=pass?skinActual().cuerpo:skinActual().sombra;
                 g.lineWidth=thB*(pass?.84:1.0);
@@ -1920,8 +1920,8 @@ function quetzal() {
         // Así nunca se ve separada, flotando ni con hueco al ondular,
         // saltar, caer o abrir la boca.
         var headCX=pts[0].x+10+headLookX, headCY=pts[0].y+2+headLookY;
-        var anchX=headCX + Math.cos(headTiltS)*(-16) - Math.sin(headTiltS)*7;
-        var anchY=headCY + Math.sin(headTiltS)*(-16) + Math.cos(headTiltS)*7;
+        var anchX=headCX + Math.cos(headTiltS)*(-34) - Math.sin(headTiltS)*7;
+        var anchY=headCY + Math.sin(headTiltS)*(-34) + Math.cos(headTiltS)*7;
         var neckPts=[];
         for(var np=7;np>=0;np--) neckPts.push({x:pts[np].x,y:pts[np].y});
         neckPts.push({x:(pts[0].x+anchX)/2, y:(pts[0].y+anchY)/2+3});
@@ -1965,19 +1965,16 @@ function quetzal() {
         g.rotate(headTiltS);
         // Boca con movimiento natural: respira suave al volar, abre al
         // aletear y da una mordida (abre-cierra) al juntar granos/bolsa.
-        var mouthTarget = .16 + .13 * Math.sin(t * 3.3) + mouthPulse * .5 +
-            grainNear * .38 +
-            Math.sin(Math.min(1, mouthChomp) * Math.PI) * .95;
+        // Al saltar la boca abre solo un poco, natural: antes abría de
+        // más y salía una barra roja oscura que sobresalía del hocico.
+        // Al saltar la boca NO abre: solo respira suave y abre al comer.
+        var mouthTarget = .08 + .05 * Math.sin(t * 3.3) +
+            grainNear * .25 +
+            Math.sin(Math.min(1, mouthChomp) * Math.PI) * .55;
         mouthOpenS += (mouthTarget - mouthOpenS) * Math.min(1, dt * 15);
-        var jawAng = -0.035 + mouthOpenS * 0.115;
+        var jawAng = -0.02 + mouthOpenS * 0.05;
         g.drawImage(headTopSprite || headSprite, -56, -38, 102, 67);
         if (jawSprite) {
-            // sombra interior de la boca que crece al abrir
-            g.fillStyle = 'rgba(84,10,22,.94)';
-            g.beginPath();
-            g.moveTo(6, 8); g.lineTo(34, 10.5);
-            g.lineTo(32, 14 + mouthOpenS * 4); g.lineTo(13, 13.5 + mouthOpenS * 1.4);
-            g.closePath(); g.fill();
             // mandíbula exacta girando sobre la bisagra dorada (160,132)
             g.save();
             g.translate(-5.2, 9);

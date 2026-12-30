@@ -431,10 +431,22 @@ function makeSnakeSprites() {
     for (var v = 0; v < 10; v++) {
         var c = document.createElement('canvas'); c.width = 72; c.height = 64;
         var x = c.getContext('2d');
-        x.beginPath();
-        if (x.roundRect) x.roundRect(2, 2, 68, 60, 26); else x.rect(2, 2, 68, 60);
-        x.clip();
         x.drawImage(kukImg, 70 + v * 27, 310, 40, 60, 0, 0, 72, 64);
+        // Bordes difuminados: cada franja se funde con la siguiente, sin
+        // separaciones ni cortes entre segmentos del cuerpo.
+        x.globalCompositeOperation = 'destination-in';
+        var fadeX = x.createLinearGradient(0, 0, 72, 0);
+        fadeX.addColorStop(0, 'rgba(0,0,0,0)');
+        fadeX.addColorStop(.24, 'rgba(0,0,0,1)');
+        fadeX.addColorStop(.76, 'rgba(0,0,0,1)');
+        fadeX.addColorStop(1, 'rgba(0,0,0,0)');
+        x.fillStyle = fadeX; x.fillRect(0, 0, 72, 64);
+        var fadeY = x.createLinearGradient(0, 0, 0, 64);
+        fadeY.addColorStop(0, 'rgba(0,0,0,.25)');
+        fadeY.addColorStop(.16, 'rgba(0,0,0,1)');
+        fadeY.addColorStop(.84, 'rgba(0,0,0,1)');
+        fadeY.addColorStop(1, 'rgba(0,0,0,.25)');
+        x.fillStyle = fadeY; x.fillRect(0, 0, 72, 64);
         segSprites.push(c);
     }
     // Cabeza exacta con plumas rojas/verdes/azules, recorte sin deformar.
@@ -520,7 +532,21 @@ function quetzal() {
             var off=Math.sin(t*5.2 - u2*9.5)*amp + Math.sin(t*3.1 - u2*5.3+1.7)*amp*.45;
             pts.push({x:spine[m].x + (-ty/tl)*off, y:spine[m].y + (tx/tl)*off, u:u2});
         }
-        // dibujar de cola a cabeza, segmentos traslapados, grosor suave
+        // Cuerpo BIEN UNIDO, sin separaciones: primero una silueta continua
+        // (trazo grueso redondeado siguiendo toda la columna, también hasta
+        // la cabeza) y encima las escamas exactas muy traslapadas y con
+        // bordes difuminados. Aunque se curve, nunca se abre un hueco.
+        g.lineCap='round'; g.lineJoin='round';
+        for(var pass=0;pass<2;pass++){
+            for(var n2=N-2;n2>=-1;n2--){
+                var pA=pts[Math.max(0,n2)], pB=n2<0?{x:pts[0].x+30,y:pts[0].y+5}:pts[n2+1];
+                var thB=13 + 36*Math.pow(1-pA.u,.55);
+                g.strokeStyle=pass?'#1b8a72':'#0d4f42';
+                g.lineWidth=thB*(pass?.84:1.0);
+                g.beginPath(); g.moveTo(pA.x,pA.y); g.lineTo(pB.x,pB.y); g.stroke();
+            }
+        }
+        // escamas exactas de cola a cabeza, traslape amplio, grosor suave
         for(var n=N-1;n>=0;n--){
             var aa=pts[Math.max(0,n-1)], bb=pts[Math.min(N-1,n+1)], qq=pts[n];
             var ang=Math.atan2(bb.y-aa.y, bb.x-aa.x);
@@ -528,7 +554,7 @@ function quetzal() {
             g.save();
             g.translate(qq.x, qq.y);
             g.rotate(ang);
-            g.drawImage(segSprites[n%10], -16, -th/2, 32, th);
+            g.drawImage(segSprites[n%10], -24, -th/2, 48, th);
             g.restore();
         }
         // Cabeza exacta al frente: inclinación suavizada según velocidad y cuello

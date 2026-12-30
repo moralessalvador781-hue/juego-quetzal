@@ -38,7 +38,7 @@ function save() { try {
     /* record en memoria */
 }
 catch (e) { } }
-var paused = false, st, bird, trunks, score, beans, bags = 0, bagPop = 0, t = 0, scroll = 0, deadAt = 0, pops = [], trunkN = 0, mouthPulse = 0, mouthChomp = 0, mouthOpenS = 0, held = false, boost = 1, nightMix = 0, nightTarget = 0, seekDy = 0, seekProx = 0, mouthWX = 0, mouthWY = 0;
+var paused = false, st, bird, trunks, score, beans, bags = 0, bagPop = 0, t = 0, scroll = 0, deadAt = 0, pops = [], trunkN = 0, mouthPulse = 0, mouthChomp = 0, mouthOpenS = 0, nightMix = 0, nightTarget = 0, seekDy = 0, seekProx = 0, mouthWX = 0, mouthWY = 0;
 function reset() { st = 'inicio'; bird = { y: H * .45, v: 0 }; trunks = []; score = 0; beans = 0; bags = 0; bagPop = 0; nightMix = 0; nightTarget = 0; seekDy = 0; seekProx = 0; trunkN = 0; passed = 0; pops = []; best = 0; trail = []; }
 reset();
 var ac;
@@ -85,10 +85,11 @@ function flap() {
     mouthPulse = 1; // abre la boca al aletear
     beep(380, .09, 'triangle', 620);
 }
-// Tocar aletea; dejar el dedo presionado acelera hacia adelante y
-// soltar vuelve suave a la velocidad normal.
-var press = function (e) { e.preventDefault(); held = true; flap(); };
-var release = function (e) { if (e) e.preventDefault(); held = false; };
+// Física Flappy clásica: cada toque/pulsación da UN impulso de salto
+// hacia arriba; sin tocar, la serpiente cae por gravedad. Dejar
+// presionado NO acelera ni sube continuo.
+var press = function (e) { e.preventDefault(); flap(); };
+var release = function (e) { if (e) e.preventDefault(); };
 if (window.PointerEvent) {
     cv.addEventListener('pointerdown', press);
     addEventListener('pointerup', release);
@@ -104,15 +105,13 @@ else {
 }
 addEventListener('keydown', function (e) { if ([32, 38, 13, 87].indexOf(e.keyCode) >= 0) {
     e.preventDefault();
-    held = true;
     if (!e.repeat)
         flap();
 } });
-addEventListener('keyup', function (e) { if ([32, 38, 13, 87].indexOf(e.keyCode) >= 0)
-    held = false; });
+
 cv.addEventListener('contextmenu', function (e) { return e.preventDefault(); });
 addEventListener('orientationchange', function () { return setTimeout(resize, 200); });
-var pause = function () { held = false; if (st === 'juego')
+var pause = function () { if (st === 'juego')
     paused = true; };
 addEventListener('blur', pause);
 document.addEventListener('visibilitychange', function () { if (document.hidden)
@@ -121,7 +120,7 @@ var padDown = false;
 function pad() { var d = Array.prototype.slice.call((navigator.getGamepads && navigator.getGamepads()) || []).some(function (p) { return p && [0, 1, 2, 3, 12].some(function (i) { var _a; return (_a = p.buttons[i]) === null || _a === void 0 ? void 0 : _a.pressed; }); }); if (d && !padDown)
     flap(); padDown = d; }
 var BX = 170, R = 17, TW = 78;
-var speed = function () { return (185 + Math.min(passed, 30) * 3) * boost; };
+var speed = function () { return 185 + Math.min(passed, 30) * 3; };
 var gap = function () { return 215 - Math.min(passed, 30) * 1.8; };
 function addTrunk(x) {
     var h = gap(), y = 110 + Math.random() * (H - h - 260);
@@ -136,7 +135,7 @@ function updateSeek(dt) {
     // vuelo se orienta con suavidad al grano, la cabeza gira y se acerca
     // (headLookX/Y), el cuerpo la sigue curvándose en quetzal(), y solo
     // lo recoge cuando la boca (mouthWX/WY) llega hasta el grano.
-    var mx = BX + 72 + headLookX, my = bird.y + 14 + headLookY;
+    var mx = BX + 78 + headLookX, my = bird.y + 14 + headLookY;
     var best = null, bs = 1e9;
     for (var i = 0; i < trunks.length; i++) {
         var tp = trunks[i];
@@ -157,16 +156,12 @@ function updateSeek(dt) {
         tx = Math.min(8, Math.max(0, best.dx * .03)) * (.35 + .65 * prox);
         ty = Math.max(-20, Math.min(20, best.dy * .18)) * (.35 + .65 * prox);
         grainNear = Math.max(0, Math.min(1, 1 - Math.hypot(best.dx, best.dy) / 95));
-        // La serpiente se desplaza hacia el grano (el grano no se mueve
-        // hacia ella): su velocidad vertical se orienta poco a poco a la
-        // altura del grano, más firme conforme se acerca, sin quitar el
-        // control del toque.
-        var desiredVy = Math.max(-260, Math.min(260, best.dy * 3));
-        bird.v += (desiredVy - bird.v) * Math.min(1, dt * (10 + 14 * prox));
+        // Sin piloto automático: la cabeza solo mira hacia el grano.
+        // La altura la controla el jugador: toque = salto, sin toque = cae.
     }
     headLookX += (tx - headLookX) * Math.min(1, dt * 6);
     headLookY += (ty - headLookY) * Math.min(1, dt * 7);
-    mouthWX = BX + 72 + headLookX;
+    mouthWX = BX + 78 + headLookX;
     mouthWY = bird.y + 14 + headLookY;
 }
 function die() {
@@ -182,9 +177,6 @@ function update(dt) {
     if (paused)
         return;
     t += dt;
-    // Aceleración suave al mantener presionado (x1.9), normal al soltar.
-    var boostTarget = (held || padDown) && st === 'juego' && !paused ? 1.9 : 1;
-    boost += (boostTarget - boost) * Math.min(1, dt * 6);
     if (bagPop > 0) bagPop = Math.max(0, bagPop - dt);
     // El cielo cambia suave a noche (o amanece) con cada bolsa.
     nightMix += Math.max(-dt * 1.35, Math.min(dt * 1.35, nightTarget - nightMix));
@@ -252,7 +244,7 @@ function update(dt) {
                 }
             }
         }
-        if (p.bag && !p.bag.got && Math.hypot(p.x + p.bag.dx - BX, p.bag.y - bird.y) < R + 30) {
+        if (p.bag && !p.bag.got && Math.hypot(p.x + p.bag.dx - BX, p.bag.y - bird.y) < R + 34) {
             p.bag.got = true; bags++; mouthChomp = 1; burst(p.x + p.bag.dx, p.bag.y);
             nightTarget = nightTarget ? 0 : 1; // cada bolsa: cae la noche / amanece
             pops.push({ s: nightTarget ? '+1 bolsa · cae la noche' : '+1 bolsa · amanece', x: BX - 40, y: bird.y - 34, a: 1.3 });
@@ -791,19 +783,19 @@ function quetzal() {
             Math.sin(Math.min(1, mouthChomp) * Math.PI) * .95;
         mouthOpenS += (mouthTarget - mouthOpenS) * Math.min(1, dt * 15);
         var jawAng = -0.035 + mouthOpenS * 0.115;
-        g.drawImage(headTopSprite || headSprite, -42.8, -38.1, 97, 58);
+        g.drawImage(headTopSprite || headSprite, -48, -42.8, 109, 65);
         if (jawSprite) {
             // sombra interior de la boca que crece al abrir
             g.fillStyle = 'rgba(84,10,22,.94)';
             g.beginPath();
-            g.moveTo(13.9, 3.7); g.lineTo(52.0, 7.5);
-            g.lineTo(49.2, 11.2 + mouthOpenS * 4.6); g.lineTo(22.3, 10.2 + mouthOpenS * 1.8);
+            g.moveTo(15.6, 4.1); g.lineTo(58.2, 8.4);
+            g.lineTo(55.1, 12.5 + mouthOpenS * 5.2); g.lineTo(25, 11.4 + mouthOpenS * 2);
             g.closePath(); g.fill();
             // mandíbula exacta girando sobre la bisagra dorada (160,132)
             g.save();
-            g.translate(9.1, 4.7);
+            g.translate(10.2, 5.3);
             g.rotate(jawAng);
-            g.drawImage(jawSprite, -51.9, -42.8, 97, 58);
+            g.drawImage(jawSprite, -58.3, -48.1, 109, 65);
             g.restore();
         }
         g.restore();
@@ -842,7 +834,7 @@ function draw() {
     g.clip();
     background();
     trunks.forEach(function (p) { if (p.x > W + 90) return; trunk(p); p.grains.forEach(function (q) { if (!q.got)
-        bean(p.x + q.dx, q.y); }); if (p.bag && !p.bag.got) { ell(p.x + p.bag.dx, p.bag.y, 39, 39, 'rgba(255,205,80,.28)'); drawBag(p.x + p.bag.dx, p.bag.y + Math.sin(t * 5) * 4, 48, p.bag.gold, 1); } });
+        bean(p.x + q.dx, q.y); }); if (p.bag && !p.bag.got) { ell(p.x + p.bag.dx, p.bag.y, 45, 45, 'rgba(255,205,80,.28)'); drawBag(p.x + p.bag.dx, p.bag.y + Math.sin(t * 5) * 4, 56, p.bag.gold, 1); } });
     if (!groundSprite) {
         var gc = document.createElement('canvas'); gc.width = 680; gc.height = 150;
         var gm = g; g = gc.getContext('2d'); g.scale(2, 2);
@@ -861,7 +853,7 @@ function draw() {
         text(best, 90, 62, '#fff3d6');
         text('de ' + META + ' granos', 118, 18, '#ffd98a', 400);
         // bolsas ganadas (una cada 50 granos), arriba a la izquierda
-        drawBag(36, 54, 39, bags % 2 === 0 && bags > 0, bags > 0 ? 1 : .45);
+        drawBag(36, 54, 44, bags % 2 === 0 && bags > 0, bags > 0 ? 1 : .45);
         text('× ' + bags, 60, 24, '#fff3d6', 700, 78);
         text('cada 50', 84, 13, '#ffd98a', 400, 52);
     }
@@ -875,7 +867,7 @@ function draw() {
         text('SERPIENTE', 208, 50, '#ffcf5c');
         text('EMPLUMADA', 258, 44, '#3fe0a0');
         text('Toca para aletear', H * .66, 26, '#fff3d6');
-        text('Deja presionado para avanzar rápido', H * .66 + 72, 17, '#ffd98a', 400);
+        text('Cada toque salta · si no tocas, se cae', H * .66 + 72, 17, '#ffd98a', 400);
         text('Junta ' + META + ' granos para despertar al Dios', H * .66 + 36, 18, '#ffd98a', 400);
         if (record)
             text('Récord: ' + record, H * .66 + 98, 20, '#fff3d6');
@@ -897,7 +889,7 @@ function draw() {
         text('¡El Dios', 250, 48, '#ffcf5c');
         text('ha despertado!', 305, 42, '#ffcf5c');
         text('500 granos', 380, 34, '#3fe0a0');
-        drawBag(W/2, 475, 85, true, 1);
+        drawBag(W/2, 475, 94, true, 1);
         text('Café Quetzal · ' + bags + ' bolsas', 440, 28, '#fff3d6');
         text('Toca para empezar de nuevo', 540, 20, '#fff3d6');
     }

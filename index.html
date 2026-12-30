@@ -14,7 +14,7 @@ canvas{position:fixed;left:0;top:0;width:100%;height:100%;-webkit-touch-callout:
 <canvas id="c" aria-label="Serpiente Emplumada: toca para aletear"></canvas>
 <script>var cv = document.getElementById('c'), g = cv.getContext('2d', { alpha: false, desynchronized: true });
 var H = 720;
-var bgCache = null, vigGrad = null, pyrSprite = null, hillSprites = {}, groundSprite = null, beanSprite = null, headSprite = null;
+var bgCache = null, vigGrad = null, pyrSprite = null, hillSprites = {}, groundSprite = null, beanSprite = null, headSprite = null, headTopSprite = null, jawSprite = null;
 var W = 420, S = 1;
 function resize() {
     var d = Math.min(window.devicePixelRatio || 1, 1.6), w = innerWidth || 420, h = innerHeight || 720;
@@ -38,7 +38,7 @@ function save() { try {
     /* record en memoria */
 }
 catch (e) { } }
-var paused = false, st, bird, trunks, score, beans, bags = 0, bagPop = 0, t = 0, scroll = 0, deadAt = 0, pops = [], trunkN = 0;
+var paused = false, st, bird, trunks, score, beans, bags = 0, bagPop = 0, t = 0, scroll = 0, deadAt = 0, pops = [], trunkN = 0, mouthPulse = 0, mouthChomp = 0, mouthOpenS = 0;
 function reset() { st = 'inicio'; bird = { y: H * .45, v: 0 }; trunks = []; score = 0; beans = 0; bags = 0; bagPop = 0; trunkN = 0; passed = 0; pops = []; best = 0; trail = []; }
 reset();
 var ac;
@@ -82,6 +82,7 @@ function flap() {
     if (st === 'inicio')
         st = 'juego';
     bird.v = -430;
+    mouthPulse = 1; // abre la boca al aletear
     beep(380, .09, 'triangle', 620);
 }
 var press = function (e) { e.preventDefault(); flap(); };
@@ -131,6 +132,8 @@ function update(dt) {
         return;
     t += dt;
     if (bagPop > 0) bagPop = Math.max(0, bagPop - dt);
+    mouthPulse = Math.max(0, mouthPulse - dt * 2.1);
+    mouthChomp = Math.max(0, mouthChomp - dt * 2.8);
     sparks.forEach(function (p) { p.a -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 200 * dt; });
     sparks = sparks.filter(function (p) { return p.a > 0; });
     if (st !== 'fin' && st !== 'gano')
@@ -175,6 +178,7 @@ function update(dt) {
                 q.got = true;
                 burst(p.x + q.dx, q.y);
                 beans++;
+                mouthChomp = 1; // mordida al juntar el grano
                 score = beans;
                 best = Math.min(META, best + 1);
                 beep(880, .1, 'sine', 1320);
@@ -188,7 +192,7 @@ function update(dt) {
             }
         }
         if (p.bag && !p.bag.got && Math.hypot(p.x + p.bag.dx - BX, p.bag.y - bird.y) < R + 26) {
-            p.bag.got = true; bags++; burst(p.x + p.bag.dx, p.bag.y);
+            p.bag.got = true; bags++; mouthChomp = 1; burst(p.x + p.bag.dx, p.bag.y);
             pops.push({ s: '+1 bolsa Café Quetzal', x: BX - 40, y: bird.y - 34, a: 1.1 });
             beep(660, .16, 'triangle', 990); setTimeout(function(){beep(1174,.22,'triangle',1760)},140);
         }
@@ -437,6 +441,27 @@ function makeSnakeSprites() {
     headSprite = document.createElement('canvas');
     headSprite.width = 300; headSprite.height = 178;
     headSprite.getContext('2d').drawImage(kukImg, 46, 0, 300, 178, 0, 0, 300, 178);
+    // Boca viva sin redibujar: la mandíbula inferior exacta (dientes, lengua
+    // y barbilla de la misma imagen) se separa una sola vez y gira sobre la
+    // bisagra dorada; el resto de la cabeza queda intacto. Pre-renderizado
+    // para que no se trabe en iPhone.
+    var jawPoly = [[172,124],[198,128],[224,136],[252,146],[300,150],[300,178],[238,178],[205,166],[182,146]];
+    function jawPath(x) {
+        x.beginPath();
+        jawPoly.forEach(function (pt, i) { if (i) x.lineTo(pt[0], pt[1]); else x.moveTo(pt[0], pt[1]); });
+        x.closePath();
+    }
+    headTopSprite = document.createElement('canvas');
+    headTopSprite.width = 300; headTopSprite.height = 178;
+    var ht = headTopSprite.getContext('2d');
+    ht.drawImage(headSprite, 0, 0);
+    ht.globalCompositeOperation = 'destination-out';
+    jawPath(ht); ht.fill();
+    jawSprite = document.createElement('canvas');
+    jawSprite.width = 300; jawSprite.height = 178;
+    var jw = jawSprite.getContext('2d');
+    jawPath(jw); jw.clip();
+    jw.drawImage(headSprite, 0, 0);
 }
 var spine=null, spinePrev=null, lastSpineT=0, headTiltS=0;
 function initSpine(hx,hy){
@@ -513,7 +538,27 @@ function quetzal() {
         g.save();
         g.translate(pts[0].x+14, pts[0].y+2);
         g.rotate(headTiltS);
-        g.drawImage(headSprite, -58, -52, 132, 78);
+        // Boca con movimiento natural: respira suave al volar, abre al
+        // aletear y da una mordida (abre-cierra) al juntar granos/bolsa.
+        var mouthTarget = .16 + .13 * Math.sin(t * 3.3) + mouthPulse * .5 +
+            Math.sin(Math.min(1, mouthChomp) * Math.PI) * .95;
+        mouthOpenS += (mouthTarget - mouthOpenS) * Math.min(1, dt * 15);
+        var jawAng = -0.035 + mouthOpenS * 0.115;
+        g.drawImage(headTopSprite || headSprite, -58, -52, 132, 78);
+        if (jawSprite) {
+            // sombra interior de la boca que crece al abrir
+            g.fillStyle = 'rgba(84,10,22,.94)';
+            g.beginPath();
+            g.moveTo(20, 4); g.lineTo(70, 10);
+            g.lineTo(68, 15 + mouthOpenS * 6); g.lineTo(30, 13 + mouthOpenS * 3);
+            g.closePath(); g.fill();
+            // mandíbula exacta girando sobre la bisagra dorada (160,132)
+            g.save();
+            g.translate(12.4, 5.8);
+            g.rotate(jawAng);
+            g.drawImage(jawSprite, -70.4, -57.8, 132, 78);
+            g.restore();
+        }
         g.restore();
     }
     g.restore();

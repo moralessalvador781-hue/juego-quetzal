@@ -338,6 +338,93 @@ function makeBgCache() {
     ell(W * .72, H * .56, 62, 62, '#ffd36a');
     g = main; return c;
 }
+
+var mayaSprite = null;
+function makeMayaSprite() {
+    // Detalles mayas de fondo, pre-renderizados una vez (sin trabarse):
+    // greca escalonada (xicalcoliuhqui), cartuchos con glifos y números
+    // mayas (puntos y barras) y una estela de piedra. Van bajos, detrás
+    // del suelo y las colinas, sin tapar el juego.
+    var c = document.createElement('canvas'); c.width = 1024; c.height = 160;
+    var x = c.getContext('2d'); x.scale(2, 2); // lienzo lógico 512x80
+    // estela de piedra a la izquierda del mosaico
+    var sg = x.createLinearGradient(28, 0, 76, 0);
+    sg.addColorStop(0, '#5d4a30'); sg.addColorStop(.5, '#9a7f57'); sg.addColorStop(1, '#4a3822');
+    x.fillStyle = sg;
+    x.beginPath();
+    x.moveTo(30, 80); x.lineTo(30, 26); x.quadraticCurveTo(30, 6, 52, 6);
+    x.quadraticCurveTo(74, 6, 74, 26); x.lineTo(74, 80); x.closePath(); x.fill();
+    x.strokeStyle = 'rgba(40,26,12,.65)'; x.lineWidth = 1.6; x.stroke();
+    // rostro/glifo grabado en la estela
+    x.strokeStyle = 'rgba(255,226,170,.5)'; x.lineWidth = 1.4;
+    x.beginPath(); x.arc(52, 30, 11, 0, 6.3); x.stroke();
+    x.beginPath(); x.arc(52, 30, 5.5, 0, 6.3); x.stroke();
+    x.fillStyle = 'rgba(255,226,170,.55)';
+    x.beginPath(); x.arc(48, 28, 1.6, 0, 6.3); x.arc(56, 28, 1.6, 0, 6.3); x.fill();
+    x.strokeStyle = 'rgba(40,26,12,.6)';
+    for (var r = 0; r < 3; r++) {
+        x.strokeRect(40, 48 + r * 10, 24, 8);
+        x.fillStyle = 'rgba(255,226,170,.45)';
+        for (var d = 0; d <= r; d++) { x.beginPath(); x.arc(46 + d * 6, 52 + r * 10, 1.5, 0, 6.3); x.fill(); }
+    }
+    // friso de greca escalonada a lo largo del mosaico
+    x.strokeStyle = 'rgba(214,178,110,.85)'; x.lineWidth = 3; x.lineJoin = 'miter';
+    for (var gx = 96; gx < 512; gx += 64) {
+        x.beginPath();
+        x.moveTo(gx, 74); x.lineTo(gx, 54); x.lineTo(gx + 20, 54); x.lineTo(gx + 20, 64);
+        x.lineTo(gx + 36, 64); x.lineTo(gx + 36, 44); x.lineTo(gx + 56, 44); x.lineTo(gx + 56, 74);
+        x.stroke();
+        x.beginPath();
+        x.moveTo(gx + 8, 74); x.lineTo(gx + 8, 62); x.lineTo(gx + 28, 62); x.lineTo(gx + 28, 52);
+        x.lineTo(gx + 48, 52); x.lineTo(gx + 48, 74);
+        x.strokeStyle = 'rgba(64,180,150,.55)'; x.stroke();
+        x.strokeStyle = 'rgba(214,178,110,.85)';
+    }
+    // cartuchos de glifos con números mayas (puntos sobre barras) sobre la greca
+    for (var i = 0; i < 4; i++) {
+        var cx = 112 + i * 104, cy = 12;
+        x.fillStyle = 'rgba(70,52,30,.85)';
+        x.beginPath();
+        if (x.roundRect) x.roundRect(cx, cy, 34, 28, 7); else x.rect(cx, cy, 34, 28);
+        x.fill();
+        x.strokeStyle = 'rgba(255,226,170,.55)'; x.lineWidth = 1.4; x.stroke();
+        x.fillStyle = 'rgba(255,226,170,.8)';
+        var dots = (i * 2) % 4 + 1;
+        for (var d2 = 0; d2 < dots; d2++) {
+            x.beginPath(); x.arc(cx + 8 + d2 * 6.5, cy + 9, 2.1, 0, 6.3); x.fill();
+        }
+        x.fillRect(cx + 6, cy + 17, 22, 3.4);
+        if (i % 2) x.fillRect(cx + 6, cy + 23, 22, 3.4);
+    }
+    return c;
+}
+function mayaDetails() {
+    // Calendario maya tenue en el cielo, girando muy despacio.
+    var cx = W * .86, cy = H * .14, R = Math.min(W, H) * .13;
+    g.save(); g.translate(cx, cy); g.rotate(t * .02);
+    g.strokeStyle = 'rgba(255,220,150,.16)'; g.lineWidth = 2;
+    [R, R * .78, R * .52].forEach(function (rr) {
+        g.beginPath(); g.arc(0, 0, rr, 0, 6.3); g.stroke();
+    });
+    g.fillStyle = 'rgba(255,220,150,.20)';
+    for (var i = 0; i < 20; i++) {
+        var a = i / 20 * 6.283;
+        g.save(); g.rotate(a); g.translate(R * .89, 0); g.rotate(Math.PI / 2);
+        g.fillRect(-2.5, -4, 5, 8);
+        g.beginPath(); g.arc(0, -8, 1.8, 0, 6.3); g.fill();
+        g.restore();
+    }
+    g.beginPath(); g.arc(0, 0, R * .2, 0, 6.3); g.stroke();
+    g.restore();
+    // Friso maya (greca + glifos + estela) bajo, con parallax lento;
+    // el suelo dibujado después tapa su base. No tapa el juego.
+    if (!mayaSprite) mayaSprite = makeMayaSprite();
+    var off = -((scroll * .22) % 512);
+    g.save(); g.globalAlpha = .62;
+    for (var x = off - 512; x < W; x += 512)
+        g.drawImage(mayaSprite, x, H - 126, 512, 80);
+    g.restore();
+}
 function background() {
     if (!bgCache) bgCache = makeBgCache();
     g.drawImage(bgCache, 0, 0, W, H);
@@ -354,6 +441,7 @@ function background() {
     g.drawImage(pyrSprite, px - 20, H - 118 - 340, 380, 360);
     hills(H - 190, 26, '#2c3a17', .15);
     hills(H - 130, 30, '#17260f', .35);
+    mayaDetails();
     for (var i = 0; i < 12; i++) {
         var x = W - ((i * 83 + scroll * .6) % (W + 40)) + 20, y = H * .45 + (i * 67) % (H * .45) + Math.sin(t * 2 + i) * 14, a = .5 + .5 * Math.sin(t * 4 + i * 2);
         ell(x, y, 7, 7, 'rgba(220,255,140,' + a * .18 + ')');
@@ -551,10 +639,10 @@ function quetzal() {
         spinePrev[i].x = spine[i].x; spinePrev[i].y = spine[i].y;
     }
     g.save();
-    ell(BX-85, bird.y+66, 135, 7, 'rgba(0,0,0,.25)');
+    ell(BX-85, bird.y+58, 125, 5.5, 'rgba(0,0,0,.22)');
     if (kukImg.complete && kukImg.naturalWidth) {
         if (!segSprites) makeSnakeSprites();
-        // Ondulación sutil ya aplicada en la columna; cuerpo grande y angosto.
+        // Ondulación sutil ya aplicada en la columna; cuerpo más delgado y angosto (25.5 px cuello, 6.5 px cola).
         var pts=[];
         for(var m=0;m<N;m++){
             var u2=m/(N-1);
@@ -568,7 +656,7 @@ function quetzal() {
         for(var pass=0;pass<2;pass++){
             for(var n2=N-2;n2>=-1;n2--){
                 var pA=pts[Math.max(0,n2)], pB=n2<0?{x:pts[0].x+34,y:pts[0].y+5}:pts[n2+1];
-                var thB=9 + 26*Math.pow(1-pA.u,.55);
+                var thB=6.5 + 19*Math.pow(1-pA.u,.55);
                 g.strokeStyle=pass?'#1b8a72':'#0d4f42';
                 g.lineWidth=thB*(pass?.84:1.0);
                 g.beginPath(); g.moveTo(pA.x,pA.y); g.lineTo(pB.x,pB.y); g.stroke();
@@ -581,7 +669,7 @@ function quetzal() {
         for(var n=N-1;n>=0;n--){
             var aa=pts[Math.max(0,n-1)], bb=pts[Math.min(N-1,n+1)], qq=pts[n];
             var ang=Math.atan2(bb.y-aa.y, bb.x-aa.x);
-            var th=9 + 26*Math.pow(1-qq.u,.55);
+            var th=6.5 + 19*Math.pow(1-qq.u,.55);
             g.save();
             g.translate(qq.x, qq.y);
             g.rotate(ang);
@@ -596,7 +684,7 @@ function quetzal() {
             g.lineWidth=lp?3.2:2.6;
             g.beginPath();
             for(var m2=0;m2<N;m2++){
-                var th2=9 + 26*Math.pow(1-pts[m2].u,.55);
+                var th2=6.5 + 19*Math.pow(1-pts[m2].u,.55);
                 var oy=(lp?1:-1)*th2*.34;
                 if(m2) g.lineTo(pts[m2].x, pts[m2].y+oy);
                 else g.moveTo(pts[m2].x, pts[m2].y+oy);

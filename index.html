@@ -223,6 +223,59 @@ function cerrarTienda() { panelTienda.style.display = 'none'; }
     document.body.appendChild(toastEl);
     if (tienda.dueno) setTimeout(function () { toast('Modo dueño: todo desbloqueado'); }, 600);
 })();
+
+// ===== Espacio de anuncio (EJEMPLO tocable, sin tapar el juego) =====
+// Banner bajo y estatico: no anima ni redibuja por cuadro, no lagea.
+// Contador local de vistas/toques en este dispositivo (demo de reporte).
+var anuncio = { vistas: 0, toques: 0 };
+try { anuncio = JSON.parse(localStorage.getItem('quetzal-anuncio-ejemplo') || '{"vistas":0,"toques":0}'); } catch (e) { }
+anuncio.vistas = (anuncio.vistas || 0) + 1; anuncio.toques = anuncio.toques || 0;
+function guardarAnuncio() { try { localStorage.setItem('quetzal-anuncio-ejemplo', JSON.stringify(anuncio)); } catch (e) { } }
+guardarAnuncio();
+var panelAnuncio = null, vistasAnuncioEl = null;
+function refrescarAnuncio() {
+    if (vistasAnuncioEl) vistasAnuncioEl.innerHTML = '👁 ' + anuncio.vistas + '<br><span style="font-size:11px">vistas</span>';
+    var r = panelAnuncio && panelAnuncio.querySelector('[data-reporte]');
+    if (r) r.textContent = 'Reporte en este dispositivo: ' + anuncio.vistas + ' vistas · ' + anuncio.toques + ' toques';
+}
+(function montarAnuncio() {
+    var btn = document.createElement('button');
+    btn.setAttribute('aria-label', 'Anuncio de ejemplo: Taquería El Sol');
+    btn.style.cssText = 'position:fixed;left:84px;right:12px;bottom:10px;z-index:20;height:60px;display:flex;align-items:center;gap:10px;border:2px solid #e8a93a;border-radius:14px;padding:6px 12px;background:rgba(42,26,12,.94);color:#fff3d6;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);font-family:Georgia,serif;text-align:left;-webkit-tap-highlight-color:transparent';
+    btn.innerHTML = '<span style="font-size:28px;line-height:1">🌮</span>' +
+        '<span style="flex:1;min-width:0">' +
+        '<span style="display:block;font-weight:700;font-size:16px;white-space:nowrap">Taquería El Sol</span>' +
+        '<span style="display:block;font-size:13px;color:#ffd98a;white-space:nowrap"><span style="background:#e8a93a;color:#2a1a0c;border-radius:5px;padding:0 5px;font-size:11px;font-weight:700">EJEMPLO</span> Tu anuncio aquí · toca</span></span>' +
+        '<span data-vistas style="flex:none;font-size:13px;font-weight:700;color:#3fe0a0;text-align:right"></span>';
+    vistasAnuncioEl = btn.querySelector('[data-vistas]');
+    btn.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        anuncio.toques++; guardarAnuncio(); refrescarAnuncio();
+        if (st === 'juego') paused = true;
+        panelAnuncio.style.display = 'flex';
+    });
+    document.body.appendChild(btn);
+    panelAnuncio = document.createElement('div');
+    panelAnuncio.style.cssText = 'position:fixed;inset:0;z-index:31;display:none;align-items:center;justify-content:center;background:rgba(10,6,3,.72);padding:16px;box-sizing:border-box';
+    panelAnuncio.innerHTML = '<div style="width:min(400px,100%);background:#1d1208;border:3px solid #e8a93a;border-radius:18px;padding:20px;box-sizing:border-box;font-family:Georgia,serif;text-align:center;color:#fff3d6">' +
+        '<div style="font-size:44px">🌮</div>' +
+        '<div style="font:700 26px Georgia,serif;color:#ffcf5c">Taquería El Sol</div>' +
+        '<div style="margin:6px 0"><span style="background:#e8a93a;color:#2a1a0c;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700">EJEMPLO</span></div>' +
+        '<p style="color:#e8cf9e;font-size:16px;line-height:1.45">Así se vería el anuncio de tu negocio dentro del juego, mientras tus clientes esperan y juegan.</p>' +
+        '<p data-reporte style="color:#3fe0a0;font-weight:700;font-size:15px"></p>' +
+        '<a href="https://wa.me/529981838125?text=Hola%2C%20quiero%20mi%20anuncio%20dentro%20del%20juego%20de%20mi%20negocio" target="_blank" rel="noopener" style="display:block;margin-top:14px;border:2px solid #3fe0a0;border-radius:12px;padding:13px;font:700 17px Georgia,serif;background:#1b8a72;color:#fff;text-decoration:none">Quiero mi anuncio</a>' +
+        '<button data-cerrar style="width:100%;margin-top:10px;border:2px solid #e8a93a;border-radius:12px;padding:12px;font:700 17px Georgia,serif;background:#e8a93a;color:#2a1a0c;cursor:pointer">Cerrar</button></div>';
+    panelAnuncio.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    panelAnuncio.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (e.target === panelAnuncio || (e.target.closest && e.target.closest('[data-cerrar]')))
+            panelAnuncio.style.display = 'none';
+    });
+    document.body.appendChild(panelAnuncio);
+    refrescarAnuncio();
+})();
+
 function escenarioOverlay() {
     var id = tienda.escenario;
     if (id === 'cenote') {
@@ -301,6 +354,7 @@ function flap() {
 // presionado NO acelera ni sube continuo.
 var press = function (e) { e.preventDefault();
     if (panelTienda && panelTienda.style.display === 'flex') return;
+    if (typeof panelAnuncio !== 'undefined' && panelAnuncio && panelAnuncio.style.display === 'flex') return;
     var r = cv.getBoundingClientRect();
     var esc = Math.min(r.width / W, r.height / H);
     var lx = ((e.clientX || 0) - r.left - (r.width - W * esc) / 2) / esc;

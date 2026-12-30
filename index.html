@@ -14,7 +14,7 @@ canvas{position:fixed;left:0;top:0;width:100%;height:100%;-webkit-touch-callout:
 <canvas id="c" aria-label="Serpiente Emplumada: toca para aletear"></canvas>
 <script>var cv = document.getElementById('c'), g = cv.getContext('2d', { alpha: false, desynchronized: true });
 var H = 720;
-var bgCache = null, vigGrad = null, pyrSprite = null, hillSprites = {}, groundSprite = null, beanSprite = null, headSprite = null, headTopSprite = null, jawSprite = null;
+var bgCache = null, bgNightCache = null, vigGrad = null, pyrSprite = null, hillSprites = {}, groundSprite = null, beanSprite = null, headSprite = null, headTopSprite = null, jawSprite = null;
 var W = 420, S = 1;
 function resize() {
     var d = Math.min(window.devicePixelRatio || 1, 1.6), w = innerWidth || 420, h = innerHeight || 720;
@@ -22,7 +22,7 @@ function resize() {
     cv.height = h * d;
     W = Math.max(360, H * w / h);
     S = Math.min(cv.width / W, cv.height / H);
-    bgCache = null; vigGrad = null;
+    bgCache = null; bgNightCache = null; vigGrad = null;
 }
 addEventListener('resize', resize);
 resize();
@@ -38,8 +38,8 @@ function save() { try {
     /* record en memoria */
 }
 catch (e) { } }
-var paused = false, st, bird, trunks, score, beans, bags = 0, bagPop = 0, t = 0, scroll = 0, deadAt = 0, pops = [], trunkN = 0, mouthPulse = 0, mouthChomp = 0, mouthOpenS = 0, held = false, boost = 1;
-function reset() { st = 'inicio'; bird = { y: H * .45, v: 0 }; trunks = []; score = 0; beans = 0; bags = 0; bagPop = 0; trunkN = 0; passed = 0; pops = []; best = 0; trail = []; }
+var paused = false, st, bird, trunks, score, beans, bags = 0, bagPop = 0, t = 0, scroll = 0, deadAt = 0, pops = [], trunkN = 0, mouthPulse = 0, mouthChomp = 0, mouthOpenS = 0, held = false, boost = 1, nightMix = 0, nightTarget = 0, seekDy = 0, seekProx = 0, mouthWX = 0, mouthWY = 0;
+function reset() { st = 'inicio'; bird = { y: H * .45, v: 0 }; trunks = []; score = 0; beans = 0; bags = 0; bagPop = 0; nightMix = 0; nightTarget = 0; seekDy = 0; seekProx = 0; trunkN = 0; passed = 0; pops = []; best = 0; trail = []; }
 reset();
 var ac;
 function beep(f, d, type, to) {
@@ -131,6 +131,37 @@ function addTrunk(x) {
     if (trunkN % 10 === 5) tr.bag = { dx: TW / 2, y: y + h / 2, got: false, gold: (trunkN / 10 | 0) % 2 === 0 };
     trunks.push(tr);
 }
+function updateSeek(dt) {
+    // Busca el grano cercano que viene: la cabeza gira y se acerca hacia
+    // él con suavidad (headLookX/Y), el cuerpo la sigue curvándose en
+    // quetzal(), y la boca (mouthWX/WY) es donde se recoge el grano.
+    var mx = BX + 72 + headLookX, my = bird.y + 14 + headLookY;
+    var best = null, bs = 1e9;
+    for (var i = 0; i < trunks.length; i++) {
+        var tp = trunks[i];
+        for (var j = 0; j < tp.grains.length; j++) {
+            var gr = tp.grains[j];
+            if (gr.got) continue;
+            var dx = tp.x + gr.dx - mx, dy = gr.y - my;
+            if (dx < -20 || dx > 360) continue;
+            var sc = dx + Math.abs(dy) * .7;
+            if (sc < bs) { bs = sc; best = { dx: dx, dy: dy }; }
+        }
+    }
+    var tx = 0, ty = 0;
+    seekProx = 0; seekDy = 0; grainNear = 0;
+    if (best) {
+        var prox = Math.max(0, Math.min(1, 1 - best.dx / 360));
+        seekProx = prox; seekDy = best.dy;
+        tx = Math.min(8, Math.max(0, best.dx * .03)) * (.35 + .65 * prox);
+        ty = Math.max(-20, Math.min(20, best.dy * .18)) * (.35 + .65 * prox);
+        grainNear = Math.max(0, Math.min(1, 1 - Math.hypot(best.dx, best.dy) / 95));
+    }
+    headLookX += (tx - headLookX) * Math.min(1, dt * 6);
+    headLookY += (ty - headLookY) * Math.min(1, dt * 7);
+    mouthWX = BX + 72 + headLookX;
+    mouthWY = bird.y + 14 + headLookY;
+}
 function die() {
     st = 'fin';
     deadAt = performance.now();
@@ -148,6 +179,8 @@ function update(dt) {
     var boostTarget = (held || padDown) && st === 'juego' && !paused ? 1.9 : 1;
     boost += (boostTarget - boost) * Math.min(1, dt * 6);
     if (bagPop > 0) bagPop = Math.max(0, bagPop - dt);
+    // El cielo cambia suave a noche (o amanece) con cada bolsa.
+    nightMix += Math.max(-dt * 1.35, Math.min(dt * 1.35, nightTarget - nightMix));
     mouthPulse = Math.max(0, mouthPulse - dt * 2.1);
     mouthChomp = Math.max(0, mouthChomp - dt * 2.8);
     sparks.forEach(function (p) { p.a -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 200 * dt; });
@@ -179,6 +212,7 @@ function update(dt) {
     pops = pops.filter(function (p) { return p.a > 0; });
     if (st !== 'juego')
         return;
+    updateSeek(dt);
     var last = trunks[trunks.length - 1];
     if (!last || last.x < W - 260)
         addTrunk(last ? last.x + 260 : W + 40);
@@ -190,9 +224,19 @@ function update(dt) {
             die();
         for (var _a = 0, _b = p.grains; _a < _b.length; _a++) {
             var q = _b[_a];
-            if (!q.got && Math.hypot(p.x + q.dx - BX, q.y - bird.y) < R + 13) {
+            var qx = p.x + q.dx + (q.px || 0), qy = q.y + (q.py || 0);
+            var md = Math.hypot(qx - mouthWX, qy - mouthWY);
+            if (!q.got && md < 56) {
+                // El grano cercano es recogido con la boca: vuela hacia ella.
+                var pullK = Math.min(1, dt * 10);
+                q.px = (q.px || 0) + (mouthWX - (p.x + q.dx) - (q.px || 0)) * pullK;
+                q.py = (q.py || 0) + (mouthWY - q.y - (q.py || 0)) * pullK;
+                qx = p.x + q.dx + q.px; qy = q.y + q.py;
+                md = Math.hypot(qx - mouthWX, qy - mouthWY);
+            }
+            if (!q.got && md < 21) {
                 q.got = true;
-                burst(p.x + q.dx, q.y);
+                burst(mouthWX, mouthWY);
                 beans++;
                 mouthChomp = 1; // mordida al juntar el grano
                 score = beans;
@@ -209,7 +253,8 @@ function update(dt) {
         }
         if (p.bag && !p.bag.got && Math.hypot(p.x + p.bag.dx - BX, p.bag.y - bird.y) < R + 30) {
             p.bag.got = true; bags++; mouthChomp = 1; burst(p.x + p.bag.dx, p.bag.y);
-            pops.push({ s: '+1 bolsa Café Quetzal', x: BX - 40, y: bird.y - 34, a: 1.1 });
+            nightTarget = nightTarget ? 0 : 1; // cada bolsa: cae la noche / amanece
+            pops.push({ s: nightTarget ? '+1 bolsa · cae la noche' : '+1 bolsa · amanece', x: BX - 40, y: bird.y - 34, a: 1.3 });
             beep(660, .16, 'triangle', 990); setTimeout(function(){beep(1174,.22,'triangle',1760)},140);
         }
         if (!p.pass && p.x + TW < BX) {
@@ -325,17 +370,37 @@ function makePyramidSprite() {
     })();
     g = main; return c;
 }
-function makeBgCache() {
+function makeBgCache(night) {
     var c = document.createElement('canvas'); c.width = Math.ceil(W * 2); c.height = H * 2;
     var main = g; g = c.getContext('2d'); g.scale(2, 2);
     var sky = g.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#140d08'); sky.addColorStop(.55, '#7a3f10'); sky.addColorStop(.8, '#e0952c');
+    if (night) {
+        sky.addColorStop(0, '#020617'); sky.addColorStop(.5, '#071633');
+        sky.addColorStop(.82, '#12305e'); sky.addColorStop(1, '#1b3a5f');
+    } else {
+        sky.addColorStop(0, '#140d08'); sky.addColorStop(.55, '#7a3f10'); sky.addColorStop(.8, '#e0952c');
+    }
     g.fillStyle = sky; g.fillRect(0, 0, W, H);
-    for (var i = 0; i < 30; i++)
-        ell((i * 97) % W, (i * 53) % 260, 1.3, 1.3, 'rgba(255,240,200,.38)');
-    ell(W * .72, H * .56, 120, 120, 'rgba(255,200,90,.14)');
-    ell(W * .72, H * .56, 88, 88, 'rgba(255,210,100,.2)');
-    ell(W * .72, H * .56, 62, 62, '#ffd36a');
+    if (night) {
+        // Estrellas y luna llena, pre-renderizadas (sin trabarse).
+        for (var i = 0; i < 110; i++) {
+            var sx = (i * 97 + 31) % W, sy = (i * 53 + 17) % 380;
+            ell(sx, sy, i % 9 === 0 ? 1.9 : 1.1, i % 9 === 0 ? 1.9 : 1.1,
+                'rgba(230,240,255,' + (.35 + (i % 5) * .13) + ')');
+        }
+        ell(W * .72, H * .30, 92, 92, 'rgba(170,200,255,.13)');
+        ell(W * .72, H * .30, 64, 64, 'rgba(190,215,255,.18)');
+        ell(W * .72, H * .30, 44, 44, '#eef3ff');
+        ell(W * .72 - 14, H * .30 - 10, 8, 8, 'rgba(180,195,225,.55)');
+        ell(W * .72 + 12, H * .30 + 14, 6, 6, 'rgba(180,195,225,.45)');
+        ell(W * .72 + 18, H * .30 - 16, 5, 5, 'rgba(180,195,225,.4)');
+    } else {
+        for (var i = 0; i < 30; i++)
+            ell((i * 97) % W, (i * 53) % 260, 1.3, 1.3, 'rgba(255,240,200,.38)');
+        ell(W * .72, H * .56, 120, 120, 'rgba(255,200,90,.14)');
+        ell(W * .72, H * .56, 88, 88, 'rgba(255,210,100,.2)');
+        ell(W * .72, H * .56, 62, 62, '#ffd36a');
+    }
     g = main; return c;
 }
 
@@ -426,11 +491,17 @@ function mayaDetails() {
     g.restore();
 }
 function background() {
-    if (!bgCache) bgCache = makeBgCache();
+    if (!bgCache) bgCache = makeBgCache(false);
+    if (!bgNightCache) bgNightCache = makeBgCache(true);
     g.drawImage(bgCache, 0, 0, W, H);
+    if (nightMix > 0) {
+        g.save(); g.globalAlpha = nightMix;
+        g.drawImage(bgNightCache, 0, 0, W, H);
+        g.restore();
+    }
     for (var i = 0; i < 5; i++) {
         var x = W * .72, y = H * .56, a = 3.5 + i * .6 + Math.sin(t * .3 + i) * .08;
-        g.fillStyle = 'rgba(255,210,120,.06)';
+        g.fillStyle = 'rgba(255,210,120,' + (.06 * (1 - nightMix)) + ')';
         g.beginPath(); g.moveTo(x, y);
         g.lineTo(x + Math.cos(a) * 700, y + Math.sin(a) * 700);
         g.lineTo(x + Math.cos(a + .18) * 700, y + Math.sin(a + .18) * 700);
@@ -442,6 +513,15 @@ function background() {
     hills(H - 190, 26, '#2c3a17', .15);
     hills(H - 130, 30, '#17260f', .35);
     mayaDetails();
+    if (nightMix > 0) {
+        // Velo nocturno sobre pirámide/colinas/detalles mayas (el cielo,
+        // la luna y las estrellas ya vienen del fondo de noche).
+        var shade = g.createLinearGradient(0, 0, 0, H);
+        shade.addColorStop(0, 'rgba(3,7,28,0)');
+        shade.addColorStop(.45, 'rgba(3,7,28,' + (.16 * nightMix) + ')');
+        shade.addColorStop(1, 'rgba(3,7,28,' + (.46 * nightMix) + ')');
+        g.fillStyle = shade; g.fillRect(0, 0, W, H);
+    }
     for (var i = 0; i < 12; i++) {
         var x = W - ((i * 83 + scroll * .6) % (W + 40)) + 20, y = H * .45 + (i * 67) % (H * .45) + Math.sin(t * 2 + i) * 14, a = .5 + .5 * Math.sin(t * 4 + i * 2);
         ell(x, y, 7, 7, 'rgba(220,255,140,' + a * .18 + ')');
@@ -630,7 +710,7 @@ function quetzal() {
         var wave=Math.sin(t*4.7 - u*7.8) * (4.0 + 50.0*env)
                + Math.sin(t*2.35 - u*3.5 + 1.25) * (1.5 + 12.0*u);
         var tx=hx - i*L;
-        var ty=hy + 8 - Math.sin(u*Math.PI)*18 + u*8 + wave;
+        var ty=hy + 8 - Math.sin(u*Math.PI)*18 + u*8 + wave + headLookY*.85*Math.exp(-u*2.1);
         // Inercia: cada punto persigue su destino; la cola llega después,
         // como peso real, y el cuerpo absorbe los aleteos sin tirones.
         var k=1-Math.exp(-dt*(18.0-8.0*u));
@@ -691,41 +771,15 @@ function quetzal() {
             }
             g.stroke();
         }
-        // Cabeza exacta al frente siguiendo los granos: busca el grano
-        // cercano que viene, gira la mirada hacia él y se acerca un poco
-        // en esa dirección, suave y natural, sin tirones.
+        // Cabeza exacta al frente buscando los granos: gira hacia el
+        // grano cercano (seekDy/seekProx de updateSeek) y se acerca con
+        // headLookX/Y; el cuerpo ya se curvó detrás de ella.
         var neckAng=Math.atan2(pts[0].y-pts[3].y, pts[0].x-pts[3].x);
-        var headX=pts[0].x+34, headY=pts[0].y+2;
-        var bestGrain=null, bestScore=1e9;
-        for(var ti=0;ti<trunks.length;ti++){
-            var tp=trunks[ti];
-            for(var gi=0;gi<tp.grains.length;gi++){
-                var gr=tp.grains[gi];
-                if(gr.got) continue;
-                var gx=tp.x+gr.dx, gy=gr.y;
-                var gdx=gx-headX, gdy=gy-headY;
-                if(gdx<-24 || gdx>380) continue;
-                var gscore=gdx+Math.abs(gdy)*.65;
-                if(gscore<bestScore){bestScore=gscore;bestGrain={dx:gdx,dy:gdy};}
-            }
-        }
-        var lookTX=0, lookTY=0, grainTilt=null;
-        grainNear=0;
-        if(bestGrain){
-            var prox=Math.max(0,Math.min(1,1-bestGrain.dx/380));
-            grainNear=Math.max(0,Math.min(1,1-bestGrain.dx/110));
-            grainTilt=Math.max(-.42,Math.min(.42,
-                Math.atan2(bestGrain.dy,Math.max(70,bestGrain.dx))))
-                *(.55+.45*prox);
-            lookTX=Math.min(7,Math.max(0,bestGrain.dx*.025))*(.4+.6*prox);
-            lookTY=Math.max(-10,Math.min(10,bestGrain.dy*.07))*(.4+.6*prox);
-        }
         var flyTilt=Math.max(-.2,Math.min(.24, bird.v/1400)) + neckAng*.18;
+        var grainTilt=seekProx>0 ? Math.max(-.42,Math.min(.42, Math.atan2(seekDy,150)))*(.55+.45*seekProx) : null;
         var targetTilt=grainTilt===null?flyTilt:
             grainTilt*.78+flyTilt*.22+neckAng*.06;
         headTiltS += (targetTilt-headTiltS)*Math.min(1,dt*7);
-        headLookX += (lookTX-headLookX)*Math.min(1,dt*6);
-        headLookY += (lookTY-headLookY)*Math.min(1,dt*6);
         g.save();
         g.translate(pts[0].x+14+headLookX, pts[0].y+2+headLookY);
         g.rotate(headTiltS);
@@ -787,7 +841,7 @@ function draw() {
     g.clip();
     background();
     trunks.forEach(function (p) { if (p.x > W + 90) return; trunk(p); p.grains.forEach(function (q) { if (!q.got)
-        bean(p.x + q.dx, q.y); }); if (p.bag && !p.bag.got) { ell(p.x + p.bag.dx, p.bag.y, 39, 39, 'rgba(255,205,80,.28)'); drawBag(p.x + p.bag.dx, p.bag.y + Math.sin(t * 5) * 4, 48, p.bag.gold, 1); } });
+        bean(p.x + q.dx + (q.px || 0), q.y + (q.py || 0)); }); if (p.bag && !p.bag.got) { ell(p.x + p.bag.dx, p.bag.y, 39, 39, 'rgba(255,205,80,.28)'); drawBag(p.x + p.bag.dx, p.bag.y + Math.sin(t * 5) * 4, 48, p.bag.gold, 1); } });
     if (!groundSprite) {
         var gc = document.createElement('canvas'); gc.width = 680; gc.height = 150;
         var gm = g; g = gc.getContext('2d'); g.scale(2, 2);
@@ -798,6 +852,7 @@ function draw() {
     }
     for (var x = -(scroll % 340) - 340; x < W; x += 340)
         g.drawImage(groundSprite, x, H - 71, 340, 75);
+    if (nightMix > 0) { g.fillStyle = 'rgba(5,10,35,' + (.15 * nightMix) + ')'; g.fillRect(0, 0, W, H); }
     quetzal();
     sparks.forEach(function (p) { return ell(p.x, p.y, 3.5 * p.a * 2, 3.5 * p.a * 2, p.c); });
     pops.forEach(function (p) { return text(p.s, p.y, 22, '#ffd36a', 700, p.x + 30); });

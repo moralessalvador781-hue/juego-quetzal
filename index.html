@@ -482,7 +482,7 @@ function initSpine(hx,hy){
     for(var i=0;i<N;i++){
         var u=i/(N-1); // 0 cuello, 1 cola
         var x=hx - i*L;
-        var y=hy + 14 - Math.sin(u*Math.PI)*52 + u*18;
+        var y=hy + 10 - Math.sin(u*Math.PI)*34 + u*12;
         spine.push({x:x,y:y}); spinePrev.push({x:x,y:y});
     }
 }
@@ -503,8 +503,8 @@ function quetzal() {
         var q=spine[i], pr=spinePrev[i];
         var vx=(q.x-pr.x)*.86, vy=(q.y-pr.y)*.86;
         pr.x=q.x; pr.y=q.y;
-        q.x+=vx - dt*26;              // arrastre del aire: el cuerpo queda atrás
-        q.y+=vy + dt*dt*260;          // peso leve: la cola cuelga natural
+        q.x+=vx - dt*16;              // arrastre suave: el cuerpo queda atrás sin exagerar
+        q.y+=vy + dt*dt*150;          // peso leve: la cola cuelga natural, sin caer de más
     }
     // restricción de distancia (2 pasadas, ligero para iPhone)
     for(var k=0;k<2;k++){
@@ -528,8 +528,8 @@ function quetzal() {
             var u2=m/(N-1);
             var a2=spine[Math.max(0,m-1)], b2=spine[Math.min(N-1,m+1)];
             var tx=b2.x-a2.x, ty=b2.y-a2.y, tl=Math.sqrt(tx*tx+ty*ty)||1;
-            var amp=Math.pow(u2,1.35)*11;
-            var off=Math.sin(t*5.2 - u2*9.5)*amp + Math.sin(t*3.1 - u2*5.3+1.7)*amp*.45;
+            var amp=Math.pow(u2,1.5)*5.5; // serpenteo sutil, sin exagerar
+            var off=Math.sin(t*3.4 - u2*6.8)*amp + Math.sin(t*2.1 - u2*3.9+1.7)*amp*.3;
             pts.push({x:spine[m].x + (-ty/tl)*off, y:spine[m].y + (tx/tl)*off, u:u2});
         }
         // Cuerpo BIEN UNIDO, sin separaciones: primero una silueta continua
@@ -559,7 +559,7 @@ function quetzal() {
         }
         // Cabeza exacta al frente: inclinación suavizada según velocidad y cuello
         var neckAng=Math.atan2(pts[0].y-pts[3].y, pts[0].x-pts[3].x);
-        var targetTilt=Math.max(-.28,Math.min(.34, bird.v/1150)) + neckAng*.35;
+        var targetTilt=Math.max(-.2,Math.min(.24, bird.v/1400)) + neckAng*.18;
         headTiltS += (targetTilt-headTiltS)*Math.min(1,dt*7);
         g.save();
         g.translate(pts[0].x+14, pts[0].y+2);

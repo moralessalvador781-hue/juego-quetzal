@@ -2,13 +2,22 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<!-- version 4 salto limpio y plumas de la cabeza como estaban -->
+<!-- version 5 app instalable: icono, manifest, service worker y boton descargar -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>El vuelo de la Serpiente Emplumada</title>
 <meta name="claude:search" content="Juego de un dedo en español: una serpiente emplumada vuela por la selva y junta 500 granos de café esquivando troncos. Se toca la pantalla para volar.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#120c07">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Juego Quetzal">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
 <style>
 html,body{margin:0;height:100%;min-height:560px;background:#120c07;overflow:hidden}
 canvas{position:fixed;left:0;top:0;width:100%;height:100%;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
@@ -2082,6 +2091,55 @@ function loop(now) { var dt = Math.min(.033, (now - (prev !== null && prev !== v
 }
 catch (e) { } update(dt); draw(); requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
+</script>
+<script>
+// ===== App instalable (PWA): service worker + botón Descargar app =====
+(function () {
+    if ('serviceWorker' in navigator) {
+        addEventListener('load', function () {
+            navigator.serviceWorker.register('sw.js').catch(function () { });
+        });
+    }
+    var instalada = matchMedia('(display-mode: standalone)').matches ||
+        navigator.standalone === true;
+    if (instalada) return;
+    var promptInstalar = null;
+    addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault(); promptInstalar = e;
+    });
+    addEventListener('appinstalled', function () { btn.style.display = 'none'; });
+    var btn = document.createElement('button');
+    btn.innerHTML = '⬇ Descargar app';
+    btn.setAttribute('aria-label', 'Descargar la app del juego');
+    btn.style.cssText = 'position:fixed;right:12px;top:12px;z-index:20;border:2px solid #e8a93a;border-radius:999px;padding:10px 16px;font:700 15px Georgia,serif;background:rgba(42,26,12,.92);color:#ffd98a;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 2px rgba(63,224,160,.25);-webkit-tap-highlight-color:transparent';
+    var aviso = document.createElement('div');
+    aviso.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:35;width:min(340px,calc(100% - 32px));display:none;background:rgba(29,18,8,.97);border:2px solid #e8a93a;border-radius:16px;padding:16px;box-sizing:border-box;font:16px Georgia,serif;color:#fff3d6;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.55)';
+    aviso.innerHTML = '<img src="icon-192.png" alt="" width="72" height="72" style="border-radius:16px;display:block;margin:0 auto 8px">' +
+        '<div style="font:700 19px Georgia,serif;color:#ffcf5c">Instala el Juego Quetzal</div>' +
+        '<div style="margin-top:6px">Toca <b>Compartir</b> ⬆ y luego<br><b>Agregar a pantalla de inicio</b></div>' +
+        '<button style="width:100%;margin-top:14px;border:2px solid #e8a93a;border-radius:12px;padding:11px;font:700 16px Georgia,serif;background:#e8a93a;color:#2a1a0c;cursor:pointer">Entendido</button>';
+    aviso.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    aviso.addEventListener('click', function (e) {
+        e.stopPropagation(); aviso.style.display = 'none';
+    });
+    btn.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (promptInstalar) {
+            promptInstalar.prompt();
+            promptInstalar.userChoice.then(function () { promptInstalar = null; });
+        } else {
+            aviso.style.display = aviso.style.display === 'block' ? 'none' : 'block';
+        }
+    });
+    document.body.appendChild(btn);
+    document.body.appendChild(aviso);
+    // Solo en la pantalla de inicio; durante el juego se oculta.
+    setInterval(function () {
+        btn.style.display = (typeof st !== 'undefined' && st === 'juego') ? 'none' : 'block';
+        if (typeof st !== 'undefined' && st === 'juego') aviso.style.display = 'none';
+    }, 300);
+})();
 </script>
 </body>
 </html>

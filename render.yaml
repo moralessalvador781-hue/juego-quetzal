@@ -2,7 +2,7 @@ services:
   - type: web
     name: juego-quetzal
     runtime: static
-    buildCommand: ""
+    buildCommand: "sh generar-iconos.sh"
     staticPublishPath: .
     plan: free
     headers:

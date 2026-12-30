@@ -507,18 +507,19 @@ function quetzal() {
     // Diseño exacto Kukulkán de la foto, alargada, sin tapar pantalla.
     var hx=BX+6, hy=bird.y+2;
     var dt=Math.min(.033,Math.max(.001,t-lastSpineT||.016)); lastSpineT=t;
-    // Serpenteo EN VERTICAL: la onda desplaza solo la altura (y) de cada
-    // punto, nunca de lado a lado (x fijo). Visible pero despacio en
-    // cuerpo y cola (~7 px en el cuello, ~14 px a mitad, ~20 px en la
-    // cola), ciclo lento de ~5.7 s viajando hacia atrás. Bien unido,
-    // sin separaciones.
+    // Serpenteo EN VERTICAL claramente visible: la onda desplaza solo la
+    // altura (y) de cada punto, nunca de lado a lado (x fijo). Forma una
+    // S completa y media a lo largo del cuerpo (u*9.5) que viaja hacia la
+    // cola, con amplitud creciente: ~5 px en el cuello, ~17 px a mitad y
+    // ~28 px en la cola, ciclo de ~2.4 s. Se ve ondular sin caricatura.
+    // Bien unido, sin separaciones.
     if(!spine || spine.length!==40) initSpine(hx,hy);
     var N=spine.length, L=9.0;
     for(var i=0;i<N;i++){
         var u=i/(N-1); // 0 cuello, 1 cola
         spine[i].x = hx - i*L;
         spine[i].y = hy + 8 - Math.sin(u*Math.PI)*18 + u*8
-            + Math.sin(t*1.1 - u*4.2) * (7.0 + 13.0*u); // onda vertical
+            + Math.sin(t*2.6 - u*9.5) * (5.0 + 23.0*u); // onda vertical en S
         spinePrev[i].x = spine[i].x; spinePrev[i].y = spine[i].y;
     }
     g.save();

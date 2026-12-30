@@ -444,25 +444,45 @@ function makeSnakeSprites() {
     // Segmentos pre-renderizados una sola vez (sin trabarse): franjas exactas
     // del cuerpo turquesa con vientre café de la misma imagen de Kukulkán.
     segSprites = [];
-    for (var v = 0; v < 10; v++) {
-        var c = document.createElement('canvas'); c.width = 72; c.height = 64;
+    for (var v = 0; v < 12; v++) {
+        var c = document.createElement('canvas'); c.width = 144; c.height = 112;
         var x = c.getContext('2d');
-        x.drawImage(kukImg, 70 + v * 27, 310, 40, 60, 0, 0, 72, 64);
+        x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+        // Recorte amplio del cuerpo exacto (escamas turquesa + vientre
+        // dorado) en alta resolución: la textura no se aplasta ni se
+        // pixela al dibujarse en el iPhone.
+        x.drawImage(kukImg, 55 + v * 24, 332, 72, 70, 0, 0, 144, 112);
+        // Volumen cilíndrico realista sobre la misma textura: luz cálida
+        // arriba, brillo de escama y sombra abajo, sin redibujar el diseño.
+        x.globalCompositeOperation = 'source-atop';
+        var vol = x.createLinearGradient(0, 0, 0, 112);
+        vol.addColorStop(0, 'rgba(255,244,190,.28)');
+        vol.addColorStop(.22, 'rgba(190,255,225,.13)');
+        vol.addColorStop(.48, 'rgba(0,60,50,0)');
+        vol.addColorStop(.78, 'rgba(0,35,30,.16)');
+        vol.addColorStop(1, 'rgba(0,0,0,.38)');
+        x.fillStyle = vol; x.fillRect(0, 0, 144, 112);
+        var sheen = x.createLinearGradient(0, 0, 144, 112);
+        sheen.addColorStop(0, 'rgba(255,255,255,0)');
+        sheen.addColorStop(.42 + (v % 4) * .07, 'rgba(220,255,235,.10)');
+        sheen.addColorStop(.62 + (v % 4) * .07, 'rgba(255,255,255,0)');
+        x.fillStyle = sheen; x.fillRect(0, 0, 144, 112);
+        x.globalCompositeOperation = 'source-over';
         // Bordes difuminados: cada franja se funde con la siguiente, sin
         // separaciones ni cortes entre segmentos del cuerpo.
         x.globalCompositeOperation = 'destination-in';
-        var fadeX = x.createLinearGradient(0, 0, 72, 0);
+        var fadeX = x.createLinearGradient(0, 0, 144, 0);
         fadeX.addColorStop(0, 'rgba(0,0,0,0)');
         fadeX.addColorStop(.24, 'rgba(0,0,0,1)');
         fadeX.addColorStop(.76, 'rgba(0,0,0,1)');
         fadeX.addColorStop(1, 'rgba(0,0,0,0)');
-        x.fillStyle = fadeX; x.fillRect(0, 0, 72, 64);
-        var fadeY = x.createLinearGradient(0, 0, 0, 64);
+        x.fillStyle = fadeX; x.fillRect(0, 0, 144, 112);
+        var fadeY = x.createLinearGradient(0, 0, 0, 112);
         fadeY.addColorStop(0, 'rgba(0,0,0,.25)');
         fadeY.addColorStop(.16, 'rgba(0,0,0,1)');
         fadeY.addColorStop(.84, 'rgba(0,0,0,1)');
         fadeY.addColorStop(1, 'rgba(0,0,0,.25)');
-        x.fillStyle = fadeY; x.fillRect(0, 0, 72, 64);
+        x.fillStyle = fadeY; x.fillRect(0, 0, 144, 112);
         segSprites.push(c);
     }
     // Cabeza exacta con plumas rojas/verdes/azules, recorte sin deformar.
@@ -507,19 +527,26 @@ function quetzal() {
     // Diseño exacto Kukulkán de la foto, alargada, sin tapar pantalla.
     var hx=BX+6, hy=bird.y+2;
     var dt=Math.min(.033,Math.max(.001,t-lastSpineT||.016)); lastSpineT=t;
-    // Serpenteo EN VERTICAL amplio y claro: la onda desplaza solo la
-    // altura (y) de cada punto, nunca de lado a lado (x fijo). Forma una
-    // S completa y media a lo largo del cuerpo (u*9.5) que viaja hacia la
-    // cola, con amplitud creciente: ~9 px en el cuello, ~27 px a mitad y
-    // ~46 px en la cola, ciclo de ~1.8 s. Más movimiento, sin caricatura.
-    // Bien unido, sin separaciones.
+    // Ondulación natural: dos ondas verticales combinadas (principal +
+    // secundaria más lenta) con envolvente suave, como una serpiente real
+    // nadando: el cuello casi no se mueve, el cuerpo gana amplitud y la
+    // cola la sigue con retraso e inercia (suavizado temporal mayor hacia
+    // atrás), sin el vaivén mecánico de un seno puro. Sigue claramente
+    // visible: ~7 px cuello, ~24 px mitad y ~44 px cola.
     if(!spine || spine.length!==40) initSpine(hx,hy);
     var N=spine.length, L=9.0;
     for(var i=0;i<N;i++){
         var u=i/(N-1); // 0 cuello, 1 cola
-        spine[i].x = hx - i*L;
-        spine[i].y = hy + 8 - Math.sin(u*Math.PI)*18 + u*8
-            + Math.sin(t*3.5 - u*9.5) * (9.0 + 37.0*u); // onda vertical en S
+        var env=Math.pow(u,1.25);
+        var wave=Math.sin(t*2.85 - u*7.6) * (5.0 + 31.0*env)
+               + Math.sin(t*1.45 - u*3.4 + 1.25) * (2.0 + 6.5*u);
+        var tx=hx - i*L;
+        var ty=hy + 8 - Math.sin(u*Math.PI)*18 + u*8 + wave;
+        // Inercia: cada punto persigue su destino; la cola llega después,
+        // como peso real, y el cuerpo absorbe los aleteos sin tirones.
+        var k=1-Math.exp(-dt*(16.0-9.5*u));
+        spine[i].x += (tx-spine[i].x)*Math.min(1,k*1.6);
+        spine[i].y += (ty-spine[i].y)*k;
         spinePrev[i].x = spine[i].x; spinePrev[i].y = spine[i].y;
     }
     g.save();
@@ -546,7 +573,10 @@ function quetzal() {
                 g.beginPath(); g.moveTo(pA.x,pA.y); g.lineTo(pB.x,pB.y); g.stroke();
             }
         }
-        // escamas exactas de cola a cabeza, traslape amplio, grosor suave
+        // Escamas exactas de cola a cabeza, traslape amplio. Orden de
+        // variantes no repetitivo y espejo alternado para que la textura
+        // no se vea como patrón; altura con el vientre dorado visible.
+        g.imageSmoothingEnabled=true; g.imageSmoothingQuality='high';
         for(var n=N-1;n>=0;n--){
             var aa=pts[Math.max(0,n-1)], bb=pts[Math.min(N-1,n+1)], qq=pts[n];
             var ang=Math.atan2(bb.y-aa.y, bb.x-aa.x);
@@ -554,8 +584,23 @@ function quetzal() {
             g.save();
             g.translate(qq.x, qq.y);
             g.rotate(ang);
-            g.drawImage(segSprites[n%10], -28, -th/2, 56, th);
+            if(n%3===1) g.scale(-1,1);
+            g.drawImage(segSprites[(n*7+3)%12], -30, -th*.56, 60, th*1.12);
             g.restore();
+        }
+        // Luz y sombra siguiendo la curva: lomo brillante y borde inferior
+        // en sombra, para que el cuerpo se lea redondo y no plano.
+        for(var lp=0;lp<2;lp++){
+            g.strokeStyle=lp?'rgba(0,0,0,.20)':'rgba(205,255,230,.20)';
+            g.lineWidth=lp?3.2:2.6;
+            g.beginPath();
+            for(var m2=0;m2<N;m2++){
+                var th2=9 + 26*Math.pow(1-pts[m2].u,.55);
+                var oy=(lp?1:-1)*th2*.34;
+                if(m2) g.lineTo(pts[m2].x, pts[m2].y+oy);
+                else g.moveTo(pts[m2].x, pts[m2].y+oy);
+            }
+            g.stroke();
         }
         // Cabeza exacta al frente: inclinación suavizada según velocidad y cuello
         var neckAng=Math.atan2(pts[0].y-pts[3].y, pts[0].x-pts[3].x);
